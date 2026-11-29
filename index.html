@@ -438,6 +438,55 @@
 </style>
 
 <script id="ew-ecmwf-cache-and-color-guard">
+
+  if (!window.__ewHourlyGuardInstalled) {
+    window.__ewHourlyGuardInstalled = true;
+    window.__ewIsValidHourlyCode = function(c) {
+      if (c === undefined || c === null) return false;
+      const s = String(c).trim();
+      return !(!s || s === "0" || /^0(\.0+)?$/.test(s) || /^(undefined|null|nan)$/i.test(s));
+    };
+    const _origFetch = window.fetch.bind(window);
+    let _cooldownUntil = 0;
+    const _inflight = new Map();
+    window.fetch = async function(input, init) {
+      const urlStr = typeof input === "string" ? input : (input && input.url ? input.url : "");
+      if (urlStr.includes("open-meteo.com")) {
+        if (/([?&])hourly=(0|undefined|null|NaN)?(&|$)/i.test(urlStr)) {
+          return new Response(JSON.stringify({ error: true, reason: "invalid_hourly" }), {
+            status: 400, headers: { "Content-Type": "application/json" }
+          });
+        }
+        if (Date.now() < _cooldownUntil) {
+          return new Response(JSON.stringify({ error: true, reason: "cooldown_429" }), {
+            status: 429, headers: { "Content-Type": "application/json" }
+          });
+        }
+        const method = (init && init.method) || (typeof input === "object" && input && input.method) || "GET";
+        const key = method.toUpperCase() + ":" + urlStr;
+        if (_inflight.has(key)) {
+          const r = await _inflight.get(key);
+          return r.clone();
+        }
+        const pr = (async () => {
+          const resp = await _origFetch(input, init);
+          if (resp.status === 429) {
+            _cooldownUntil = Date.now() + 12000;
+          }
+          return resp;
+        })();
+        _inflight.set(key, pr);
+        try {
+          const r = await pr;
+          return r.clone();
+        } finally {
+          setTimeout(() => { if (_inflight.get(key) === pr) _inflight.delete(key); }, 300);
+        }
+      }
+      return _origFetch(input, init);
+    };
+  }
+
 (function () {
   if (window.__ewEcmwfGuardInstalled) return;
   window.__ewEcmwfGuardInstalled = true;
