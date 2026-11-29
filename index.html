@@ -10419,5 +10419,178 @@
 })();
 </script>
 <!-- EW_CURSOR_RIGHT_GEO_SYNC_END -->
+<script id="ew-cursor-to-right-panel-809eb5e">
+(function () {
+  const CONTINENTS = new Set([
+    "avrupa", "europe", "asya", "asia", "kuzey amerika", "north america",
+    "güney amerika", "south america", "afrika", "africa", "okyanusya", "oceania",
+    "antarktika", "antarctica"
+  ]);
+
+  const cache = new Map();
+  let lastCoord = "";
+  let current = {
+    coord: "40.9989°N, 28.9273°E",
+    il: "—",
+    ilce: "—",
+    mah: "—"
+  };
+
+  function clean(v) {
+    const s = String(v || "").trim();
+    if (!s || s === "—" || s === "-" || s === "–" || /^(null|undefined|nan)$/i.test(s)) return "";
+    if (CONTINENTS.has(s.toLocaleLowerCase("tr-TR"))) return "";
+    return s;
+  }
+
+  function same(a, b) {
+    if (!a || !b) return false;
+    return a.trim().toLocaleLowerCase("tr-TR") === b.trim().toLocaleLowerCase("tr-TR");
+  }
+
+  function parseCoord(txt) {
+    const m = String(txt || "").match(/([0-9]+(?:\.[0-9]+)?)\s*°\s*([NS])\s*,\s*([0-9]+(?:\.[0-9]+)?)\s*°\s*([EW])/i);
+    if (!m) return null;
+    let lat = parseFloat(m[1]);
+    let lon = parseFloat(m[3]);
+    if (m[2].toUpperCase() === "S") lat = -lat;
+    if (m[4].toUpperCase() === "W") lon = -lon;
+    const coord = `${Math.abs(lat).toFixed(4)}°${m[2].toUpperCase()}, ${Math.abs(lon).toFixed(4)}°${m[4].toUpperCase()}`;
+    return { lat, lon, coord };
+  }
+
+  function extractCoordFromDom() {
+    const box = document.getElementById("ew-cursor-location-box") || document.querySelector("[id*='cursor'][id*='box']");
+    if (box) {
+      const p = parseCoord(box.textContent);
+      if (p) return p;
+    }
+    const ids = ["ew-ri-coord", "ew-coord", "ew-l-coord"];
+    for (const id of ids) {
+      const el = document.getElementById(id);
+      if (el) {
+        const p = parseCoord(el.textContent);
+        if (p) return p;
+      }
+    }
+    return null;
+  }
+
+  function setRightRowByLabel(labelPrefix, value) {
+    const rp = document.getElementById("ew-right-info") || document.querySelector("[id*='right'][id*='info']");
+    if (!rp || !value) return;
+    const nodes = Array.from(rp.querySelectorAll("div, span, p, td, li, strong, label"));
+    for (const el of nodes) {
+      if (el.children.length > 1) continue;
+      const t = (el.textContent || "").trim();
+      if (t.startsWith(labelPrefix)) {
+        const valSpan = el.querySelector("span:last-child, strong:last-child, b:last-child");
+        if (valSpan && valSpan !== el) {
+          if (valSpan.textContent !== value) valSpan.textContent = value;
+          return;
+        }
+        const parts = t.split(":");
+        if (parts.length >= 2) {
+          const nextTxt = `${parts[0]}: ${value}`;
+          if (el.textContent !== nextTxt) el.textContent = nextTxt;
+          return;
+        }
+      }
+    }
+  }
+
+  function paintRightPanel(info) {
+    if (!info) return;
+    const riCoord = document.getElementById("ew-ri-coord");
+    if (riCoord && riCoord.textContent !== info.coord) {
+      riCoord.textContent = info.coord;
+    }
+    setRightRowByLabel("İl / Şehir", info.il || "—");
+    setRightRowByLabel("İlçe", info.ilce || "—");
+    setRightRowByLabel("Mahalle", info.mah || "—");
+  }
+
+  async function lookupPlace(pt) {
+    const key = `${pt.lat.toFixed(4)},${pt.lon.toFixed(4)}`;
+    if (cache.has(key)) {
+      return Object.assign({}, cache.get(key), { coord: pt.coord });
+    }
+
+    let il = "";
+    let ilce = "";
+    let mah = "";
+
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 2200);
+    try {
+      const res = await fetch(
+        `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${pt.lat.toFixed(4)}&lon=${pt.lon.toFixed(4)}&zoom=18&addressdetails=1&accept-language=tr`,
+        { signal: ctrl.signal, headers: { Accept: "application/json" } }
+      );
+      if (res.ok) {
+        const json = await res.json();
+        const a = (json && json.address) || {};
+        il = clean(a.province || a.state || a.region || a.city);
+        ilce = clean(a.county || a.district || a.city_district || a.town || a.municipality);
+        mah = clean(a.neighbourhood || a.suburb || a.quarter || a.village || a.hamlet || a.residential || a.island);
+      }
+    } catch (_) {}
+    finally {
+      clearTimeout(timer);
+    }
+
+    if (same(ilce, il)) ilce = "";
+    if (same(mah, ilce) || same(mah, il)) mah = "";
+
+    const result = {
+      coord: pt.coord,
+      il: il || "—",
+      ilce: ilce || "—",
+      mah: mah || "—"
+    };
+    cache.set(key, result);
+    return result;
+  }
+
+  async function syncFromCursor() {
+    const pt = extractCoordFromDom();
+    if (!pt) {
+      paintRightPanel(current);
+      return;
+    }
+    if (pt.coord !== lastCoord) {
+      lastCoord = pt.coord;
+      current = Object.assign({}, current, { coord: pt.coord });
+      paintRightPanel(current);
+      const resolved = await lookupPlace(pt);
+      if (lastCoord !== pt.coord) return;
+      current = resolved;
+      paintRightPanel(current);
+    } else {
+      paintRightPanel(current);
+    }
+  }
+
+  function bindEvents() {
+    const m = window.__ewMap || window.map;
+    if (m && !m.__ewRightPanelSync809) {
+      m.__ewRightPanelSync809 = true;
+      m.on("mousemove", syncFromCursor);
+      m.on("click", () => {
+        lastCoord = "";
+        syncFromCursor();
+      });
+    }
+    syncFromCursor();
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", bindEvents);
+  } else {
+    bindEvents();
+  }
+  setTimeout(bindEvents, 400);
+})();
+</script>
 </body>
 </html>
