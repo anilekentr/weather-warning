@@ -439,6 +439,258 @@
 
 <script id="ew-ecmwf-cache-and-color-guard">
 
+  if (!window.__ewForceCurrentHourDisplay) {
+    window.__ewForceCurrentHourDisplay = true;
+    const NOW_STORE = "ew_marmara_now_val_v3";
+    let nowCache = {};
+    try {
+      const raw = localStorage.getItem(NOW_STORE);
+      if (raw) nowCache = JSON.parse(raw) || {};
+    } catch (_) {}
+
+    function currentHourIdx(times) {
+      if (!Array.isArray(times) || !times.length) return 0;
+      const now = new Date();
+      const pad = n => String(n).padStart(2, "0");
+      const ymdH = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}T${pad(now.getHours())}:`;
+      let i = times.findIndex(t => typeof t === "string" && t.startsWith(ymdH));
+      if (i >= 0) return i;
+      const hh00 = `${pad(now.getHours())}:00`;
+      i = times.findIndex(t => typeof t === "string" && t.endsWith(hh00));
+      if (i >= 0) return i;
+      let best = 0, bestDiff = Infinity;
+      const tNow = now.getTime();
+      for (let k = 0; k < times.length; k++) {
+        const ms = Date.parse(times[k]);
+        if (Number.isFinite(ms)) {
+          const d = Math.abs(ms - tNow);
+          if (d < bestDiff) { bestDiff = d; best = k; }
+        }
+      }
+      return best;
+    }
+
+    const _origFetchNow = window.fetch.bind(window);
+    window.fetch = async function(input, init) {
+      const url = typeof input === "string" ? input : (input && input.url ? input.url : "");
+      const resp = await _origFetchNow(input, init);
+      if (url.includes("open-meteo.com") && resp.ok) {
+        try {
+          const payload = await resp.clone().json();
+          const list = Array.isArray(payload) ? payload : [payload];
+          const mHourly = url.match(/[?&]hourly=([^&]+)/i);
+          const keys = mHourly ? decodeURIComponent(mHourly[1]).split(",").map(s => s.trim()).filter(Boolean) : ["temperature_2m"];
+          for (const obj of list) {
+            if (!obj || !obj.hourly) continue;
+            const hIdx = currentHourIdx(obj.hourly.time);
+            const tStr = Array.isArray(obj.hourly.time) ? String(obj.hourly.time[hIdx] || "") : "";
+            const lat = Number.isFinite(Number(obj.latitude)) ? Number(obj.latitude) : 41.0082;
+            const lon = Number.isFinite(Number(obj.longitude)) ? Number(obj.longitude) : 28.9784;
+            for (const k of keys) {
+              const arr = obj.hourly[k];
+              if (!Array.isArray(arr) || !arr.length) continue;
+              let v = Number(arr[hIdx]);
+              if (!Number.isFinite(v)) v = arr.map(Number).find(Number.isFinite);
+              if (Number.isFinite(v)) {
+                const unit = (obj.hourly_units && obj.hourly_units[k]) || "°C";
+                const rec = { val: v, unit, time: tStr, lat, lon, key: k, ts: Date.now() };
+                nowCache[`${lat.toFixed(2)},${lon.toFixed(2)}:${k}`] = rec;
+                nowCache[`key:${k}`] = rec;
+                nowCache["latest"] = rec;
+                try { localStorage.setItem(NOW_STORE, JSON.stringify(nowCache)); } catch (_) {}
+              }
+            }
+          }
+        } catch (_) {}
+      }
+      return resp;
+    };
+
+    function paintCurrentHourValues() {
+      try {
+        const coordEl = document.getElementById("ew-pro-coord-val");
+        const cTxt = (coordEl && coordEl.textContent) || "";
+        const m = cTxt.match(/(-?\d+(?:\.\d+)?)°[NS],\s*(-?\d+(?:\.\d+)?)°[EW]/i);
+        const lat = m ? Number(m[1]) : 41.0082;
+        const lon = m ? Number(m[2]) : 28.9784;
+
+        const rec =
+          nowCache[`${lat.toFixed(2)},${lon.toFixed(2)}:temperature_2m`] ||
+          nowCache["key:temperature_2m"] ||
+          nowCache["latest"] ||
+          null;
+        if (!rec || !Number.isFinite(Number(rec.val))) return;
+
+        const formatted = `${Number(rec.val).toFixed(1)} ${rec.unit || "°C"}`;
+        const targets = [
+          document.getElementById("ew-pro-var-val"),
+          document.getElementById("ew-pro-cbar-val")
+        ];
+        for (const el of targets) {
+          if (!el) continue;
+          const cur = (el.textContent || "").trim();
+          if (!cur || cur === "-" || cur.startsWith("—") || cur.startsWith("— ")) {
+            el.textContent = formatted;
+          }
+        }
+
+        const subEl = document.getElementById("ew-pro-var-name");
+        if (subEl && rec.time) {
+          const hhmm = rec.time.slice(11, 16);
+          if (hhmm && !subEl.textContent.includes(hhmm)) {
+            subEl.textContent = `Saat ${hhmm}`;
+          }
+        }
+
+        // Harita ustundeki nokta kutusunda bos kalan degeri de doldur
+        document.querySelectorAll("div, span").forEach(node => {
+          if (node.children && node.children.length > 0) return;
+          const t = (node.textContent || "").trim();
+          if (t === "—" || t === "— °C") {
+            const parentTxt = (node.parentElement && node.parentElement.textContent) || "";
+            if (parentTxt.includes("°N") || parentTxt.includes("Hava Sıcaklığı") || parentTxt.includes("CBAR")) {
+              node.textContent = formatted;
+            }
+          }
+        });
+      } catch (_) {}
+    }
+
+    setInterval(paintCurrentHourValues, 1000);
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", paintCurrentHourValues);
+    } else {
+      paintCurrentHourValues();
+    }
+  }
+
+
+  if (!window.__ewForceCurrentHourDisplay) {
+    window.__ewForceCurrentHourDisplay = true;
+    const NOW_STORE = "ew_marmara_now_val_v3";
+    let nowCache = {};
+    try {
+      const raw = localStorage.getItem(NOW_STORE);
+      if (raw) nowCache = JSON.parse(raw) || {};
+    } catch (_) {}
+
+    function currentHourIdx(times) {
+      if (!Array.isArray(times) || !times.length) return 0;
+      const now = new Date();
+      const pad = n => String(n).padStart(2, "0");
+      const ymdH = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}T${pad(now.getHours())}:`;
+      let i = times.findIndex(t => typeof t === "string" && t.startsWith(ymdH));
+      if (i >= 0) return i;
+      const hh00 = `${pad(now.getHours())}:00`;
+      i = times.findIndex(t => typeof t === "string" && t.endsWith(hh00));
+      if (i >= 0) return i;
+      let best = 0, bestDiff = Infinity;
+      const tNow = now.getTime();
+      for (let k = 0; k < times.length; k++) {
+        const ms = Date.parse(times[k]);
+        if (Number.isFinite(ms)) {
+          const d = Math.abs(ms - tNow);
+          if (d < bestDiff) { bestDiff = d; best = k; }
+        }
+      }
+      return best;
+    }
+
+    const _origFetchNow = window.fetch.bind(window);
+    window.fetch = async function(input, init) {
+      const url = typeof input === "string" ? input : (input && input.url ? input.url : "");
+      const resp = await _origFetchNow(input, init);
+      if (url.includes("open-meteo.com") && resp.ok) {
+        try {
+          const payload = await resp.clone().json();
+          const list = Array.isArray(payload) ? payload : [payload];
+          const mHourly = url.match(/[?&]hourly=([^&]+)/i);
+          const keys = mHourly ? decodeURIComponent(mHourly[1]).split(",").map(s => s.trim()).filter(Boolean) : ["temperature_2m"];
+          for (const obj of list) {
+            if (!obj || !obj.hourly) continue;
+            const hIdx = currentHourIdx(obj.hourly.time);
+            const tStr = Array.isArray(obj.hourly.time) ? String(obj.hourly.time[hIdx] || "") : "";
+            const lat = Number.isFinite(Number(obj.latitude)) ? Number(obj.latitude) : 41.0082;
+            const lon = Number.isFinite(Number(obj.longitude)) ? Number(obj.longitude) : 28.9784;
+            for (const k of keys) {
+              const arr = obj.hourly[k];
+              if (!Array.isArray(arr) || !arr.length) continue;
+              let v = Number(arr[hIdx]);
+              if (!Number.isFinite(v)) v = arr.map(Number).find(Number.isFinite);
+              if (Number.isFinite(v)) {
+                const unit = (obj.hourly_units && obj.hourly_units[k]) || "°C";
+                const rec = { val: v, unit, time: tStr, lat, lon, key: k, ts: Date.now() };
+                nowCache[`${lat.toFixed(2)},${lon.toFixed(2)}:${k}`] = rec;
+                nowCache[`key:${k}`] = rec;
+                nowCache["latest"] = rec;
+                try { localStorage.setItem(NOW_STORE, JSON.stringify(nowCache)); } catch (_) {}
+              }
+            }
+          }
+        } catch (_) {}
+      }
+      return resp;
+    };
+
+    function paintCurrentHourValues() {
+      try {
+        const coordEl = document.getElementById("ew-pro-coord-val");
+        const cTxt = (coordEl && coordEl.textContent) || "";
+        const m = cTxt.match(/(-?\d+(?:\.\d+)?)°[NS],\s*(-?\d+(?:\.\d+)?)°[EW]/i);
+        const lat = m ? Number(m[1]) : 41.0082;
+        const lon = m ? Number(m[2]) : 28.9784;
+
+        const rec =
+          nowCache[`${lat.toFixed(2)},${lon.toFixed(2)}:temperature_2m`] ||
+          nowCache["key:temperature_2m"] ||
+          nowCache["latest"] ||
+          null;
+        if (!rec || !Number.isFinite(Number(rec.val))) return;
+
+        const formatted = `${Number(rec.val).toFixed(1)} ${rec.unit || "°C"}`;
+        const targets = [
+          document.getElementById("ew-pro-var-val"),
+          document.getElementById("ew-pro-cbar-val")
+        ];
+        for (const el of targets) {
+          if (!el) continue;
+          const cur = (el.textContent || "").trim();
+          if (!cur || cur === "-" || cur.startsWith("—") || cur.startsWith("— ")) {
+            el.textContent = formatted;
+          }
+        }
+
+        const subEl = document.getElementById("ew-pro-var-name");
+        if (subEl && rec.time) {
+          const hhmm = rec.time.slice(11, 16);
+          if (hhmm && !subEl.textContent.includes(hhmm)) {
+            subEl.textContent = `Saat ${hhmm}`;
+          }
+        }
+
+        // Harita ustundeki nokta kutusunda bos kalan degeri de doldur
+        document.querySelectorAll("div, span").forEach(node => {
+          if (node.children && node.children.length > 0) return;
+          const t = (node.textContent || "").trim();
+          if (t === "—" || t === "— °C") {
+            const parentTxt = (node.parentElement && node.parentElement.textContent) || "";
+            if (parentTxt.includes("°N") || parentTxt.includes("Hava Sıcaklığı") || parentTxt.includes("CBAR")) {
+              node.textContent = formatted;
+            }
+          }
+        });
+      } catch (_) {}
+    }
+
+    setInterval(paintCurrentHourValues, 1000);
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", paintCurrentHourValues);
+    } else {
+      paintCurrentHourValues();
+    }
+  }
+
+
   if (!window.__ewPanelAndCacheFixInstalled) {
     window.__ewPanelAndCacheFixInstalled = true;
     const STORAGE_KEY = "ew_marmara_last_vals_v1";
