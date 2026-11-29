@@ -10606,12 +10606,13 @@
 
   const cache = new Map();
   let lastKey = "";
+  let moveTimer = null;
   let lastPointer = { x: null, y: null };
   let current = {
-    coord: "40.7262°N, 26.3603°E",
+    coord: "40.8550°N, 26.6300°E",
     il: "Edirne",
-    ilce: "Enez",
-    mah: "40.7262°N, 26.3603°E"
+    ilce: "Keşan",
+    mah: "—"
   };
 
   function clean(v) {
@@ -10658,12 +10659,12 @@
   function findParentIlFromBank(rawIlce) {
     const bank = window.EW_TR_81_BANK;
     const target = normKey(rawIlce);
-    if (!bank || !target) return "";
+    if (!bank || !target || target === "merkez") return "";
     for (const [ilAdi, info] of Object.entries(bank)) {
       for (const item of (info.ilceler || [])) {
         const ilceAdi = Array.isArray(item) ? item[0] : item;
         const nCand = normKey(ilceAdi);
-        if (nCand && nCand !== "merkez" && (nCand === target || target.includes(nCand) || nCand.includes(target))) {
+        if (nCand && nCand !== "merkez" && nCand === target) {
           return ilAdi;
         }
       }
@@ -10671,11 +10672,11 @@
     return "";
   }
 
-  async function safeJson(url, ms) {
+  async function safeJson(url, ms, opts) {
     const ctrl = new AbortController();
     const t = setTimeout(() => ctrl.abort(), ms || 2600);
     try {
-      const r = await fetch(url, { signal: ctrl.signal, headers: { Accept: "application/json" } });
+      const r = await fetch(url, Object.assign({ signal: ctrl.signal, headers: { Accept: "application/json" } }, opts || {}));
       if (!r.ok) return null;
       return await r.json();
     } catch (_) {
@@ -10698,10 +10699,10 @@
       if (el.children.length > 8) continue;
       const txt = (el.textContent || "").trim();
       if (!/[0-9]+(?:\.[0-9]+)?\s*°\s*[NS]\s*,\s*[0-9]+(?:\.[0-9]+)?\s*°\s*[EW]/i.test(txt)) continue;
-      if (txt.length > 240) continue;
+      if (txt.length > 260) continue;
 
       const r = el.getBoundingClientRect();
-      if (r.width >= 90 && r.width <= 460 && r.height >= 24 && r.height <= 220) {
+      if (r.width >= 90 && r.width <= 480 && r.height >= 24 && r.height <= 240) {
         const area = r.width * r.height;
         if (area < bestArea) {
           bestArea = area;
@@ -10740,7 +10741,7 @@
 
     const ilText = info.il || "—";
     const ilceText = info.ilce || "—";
-    const mahText = info.mah || info.coord || "—";
+    const mahText = info.mah || "—";
 
     const riCoord = document.getElementById("ew-ri-coord");
     if (riCoord && riCoord.textContent !== info.coord) {
@@ -10756,10 +10757,10 @@
       if (!lineEl) {
         lineEl = document.createElement("div");
         lineEl.setAttribute("data-ew-unified-geo", "1");
-        lineEl.style.cssText = "margin-top:3px;font-size:11px;line-height:1.35;color:#f8fafc;font-weight:600;";
+        lineEl.style.cssText = "margin-top:3px;font-size:11px;line-height:1.35;color:#fde68a;font-weight:700;";
         box.appendChild(lineEl);
       }
-      const wanted = `İl: ${ilText} · İlçe: ${ilceText} · Semt/Mahalle: ${mahText}`;
+      const wanted = `${ilText} / ${ilceText} · Semt/Mahalle: ${mahText}`;
       if (lineEl.textContent !== wanted) {
         lineEl.textContent = wanted;
       }
@@ -10769,9 +10770,50 @@
     }
   }
 
+  async function queryMapLabelNear(lat, lon) {
+    // Harita uzerinde gorunen yerlesim/mahalle/ilce etiketini Overpass ile dogrudan oku
+    const q = `[out:json][timeout:4];(
+      is_in(${lat.toFixed(5)},${lon.toFixed(5)})->.a;
+      area.a["boundary"="administrative"]["admin_level"~"^(4|6|8|10)$"];
+      node(around:1200,${lat.toFixed(5)},${lon.toFixed(5)})["place"~"^(neighbourhood|suburb|quarter|village|town|city)$"]["name"];
+    );out tags center 12;`;
+    const data = await safeJson(
+      "https://overpass-api.de/api/interpreter",
+      2400,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8", Accept: "application/json" },
+        body: "data=" + encodeURIComponent(q)
+      }
+    );
+    if (!data || !Array.isArray(data.elements)) return null;
+
+    let il = "", ilce = "", mah = "", nearestLabel = "";
+    for (const el of data.elements) {
+      const tags = el.tags || {};
+      const name = clean(tags["name:tr"] || tags.name);
+      if (!name) continue;
+      if (el.type === "area") {
+        const lvl = String(tags.admin_level || "");
+        if (lvl === "4" && !il) il = name;
+        else if ((lvl === "6" || lvl === "8") && !ilce) ilce = name;
+        else if (lvl === "10" && !mah) mah = name;
+      } else if (el.type === "node") {
+        const pl = String(tags.place || "");
+        if ((pl === "neighbourhood" || pl === "suburb" || pl === "quarter" || pl === "village") && !mah) {
+          mah = name;
+        } else if ((pl === "town" || pl === "city") && !nearestLabel) {
+          nearestLabel = name;
+        }
+      }
+    }
+    if (!ilce && nearestLabel) ilce = nearestLabel;
+    return { il, ilce, mah };
+  }
+
   async function resolveWorldPlace(lat, lon) {
     const coord = fmtCoord(lat, lon);
-    const key = `v2:${lat.toFixed(4)},${lon.toFixed(4)}`;
+    const key = `v3:${lat.toFixed(4)},${lon.toFixed(4)}`;
     if (cache.has(key)) {
       return Object.assign({}, cache.get(key), { coord });
     }
@@ -10781,10 +10823,15 @@
     let mah = "";
     let country = "";
 
-    const nom = await safeJson(
-      `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}&zoom=18&addressdetails=1&accept-language=tr`,
-      2600
-    );
+    // 1) Nominatim tam detay (zoom=18) + Overpass harita etiketi paralel
+    const [nom, ovp] = await Promise.all([
+      safeJson(
+        `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}&zoom=18&addressdetails=1&accept-language=tr`,
+        2500
+      ),
+      queryMapLabelNear(lat, lon)
+    ]);
+
     if (nom && nom.address) {
       const a = nom.address;
       country = clean(a.country);
@@ -10798,14 +10845,21 @@
         a.hamlet ||
         a.residential ||
         a.island ||
-        a.borough
+        a.borough ||
+        nom.name
       );
+    }
+
+    if (ovp) {
+      if (!il && ovp.il) il = ovp.il;
+      if (!ilce && ovp.ilce) ilce = ovp.ilce;
+      if (!mah && ovp.mah) mah = ovp.mah;
     }
 
     if (!il || !ilce || !mah) {
       const bdc = await safeJson(
         `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&localityLanguage=tr`,
-        2600
+        2300
       );
       if (bdc) {
         const admin = (bdc.localityInfo && bdc.localityInfo.administrative) || [];
@@ -10833,11 +10887,11 @@
 
     if (typeof window.ewMatchTrIlIlce === "function") {
       const banked = window.ewMatchTrIlIlce(il, ilce, lat, lon);
-      if (clean(banked.ilce)) ilce = clean(banked.ilce);
-      if (clean(banked.il)) il = clean(banked.il);
+      if (!ilce && clean(banked.ilce)) ilce = clean(banked.ilce);
+      if (!il && clean(banked.il)) il = clean(banked.il);
     }
 
-    // Ilce adi bankada kesin bir ile aitse (ornegin Enez / Kesan -> Edirne), dis servisin hatali ilini ez
+    // Ilce adi bankada kesin bir ile aitse (Kesan, Enez, Ipsala -> Edirne), ilini kilitle
     const authoritativeIl = findParentIlFromBank(ilce);
     if (authoritativeIl) {
       il = authoritativeIl;
@@ -10846,33 +10900,42 @@
     if (!il && country) il = country;
     if (isSamePlace(ilce, il)) ilce = "";
     if (!mah || isSamePlace(mah, ilce) || isSamePlace(mah, il)) {
-      mah = coord;
+      mah = ilce ? `${ilce} Merkez` : coord;
     }
 
     const out = {
       coord,
       il: il || "—",
       ilce: ilce || "—",
-      mah: mah || coord
+      mah: mah || "—"
     };
     cache.set(key, out);
     return out;
   }
 
-  async function onPoint(lat, lon, px, py) {
+  function schedulePoint(lat, lon, px, py, immediate) {
     if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
     if (typeof px === "number" && typeof py === "number") {
       lastPointer = { x: px, y: py };
     }
     const coord = fmtCoord(lat, lon);
-    const key = `v2:${coord}|${Math.round(px || 0)},${Math.round(py || 0)}`;
-    if (key === lastKey) return;
-    lastKey = key;
+    const key = `v3:${coord}`;
+    if (key === lastKey && !immediate) return;
 
-    const resolved = await resolveWorldPlace(lat, lon);
-    if (key !== lastKey) return;
-    current = resolved;
-    paintBoth(current);
+    if (moveTimer) clearTimeout(moveTimer);
+    const run = async () => {
+      lastKey = key;
+      const resolved = await resolveWorldPlace(lat, lon);
+      if (lastKey !== key) return;
+      current = resolved;
+      paintBoth(current);
+    };
+
+    if (immediate) {
+      run();
+    } else {
+      moveTimer = setTimeout(run, 140);
+    }
   }
 
   function bind() {
@@ -10882,13 +10945,13 @@
       m.on("mousemove", (e) => {
         if (!e || !e.latlng) return;
         const cp = e.containerPoint || {};
-        onPoint(e.latlng.lat, e.latlng.lng, cp.x, cp.y);
+        schedulePoint(e.latlng.lat, e.latlng.lng, cp.x, cp.y, false);
       });
       m.on("click", (e) => {
         if (!e || !e.latlng) return;
         const cp = e.containerPoint || {};
         lastKey = "";
-        onPoint(e.latlng.lat, e.latlng.lng, cp.x, cp.y);
+        schedulePoint(e.latlng.lat, e.latlng.lng, cp.x, cp.y, true);
       });
     }
 
@@ -10896,7 +10959,7 @@
     if (box) {
       const parsed = parseCoordStr(box.textContent);
       if (parsed) {
-        onPoint(parsed.lat, parsed.lon, 0, 0);
+        schedulePoint(parsed.lat, parsed.lon, 0, 0, true);
         return;
       }
     }
