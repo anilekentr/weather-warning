@@ -10608,10 +10608,10 @@
   let lastKey = "";
   let lastPointer = { x: null, y: null };
   let current = {
-    coord: "40.6282°N, 29.3005°E",
-    il: "Yalova",
-    ilce: "Çınarcık",
-    mah: "40.6282°N, 29.3005°E"
+    coord: "40.9110°N, 26.4221°E",
+    il: "Edirne",
+    ilce: "İpsala",
+    mah: "40.9110°N, 26.4221°E"
   };
 
   function clean(v) {
@@ -10655,7 +10655,7 @@
 
   async function safeJson(url, ms) {
     const ctrl = new AbortController();
-    const t = setTimeout(() => ctrl.abort(), ms || 2200);
+    const t = setTimeout(() => ctrl.abort(), ms || 2600);
     try {
       const r = await fetch(url, { signal: ctrl.signal, headers: { Accept: "application/json" } });
       if (!r.ok) return null;
@@ -10751,17 +10751,6 @@
     }
   }
 
-  function bankFallback(lat, lon, rawIl, rawIlce) {
-    if (typeof window.ewMatchTrIlIlce === "function") {
-      const m = window.ewMatchTrIlIlce(rawIl, rawIlce, lat, lon);
-      return {
-        il: clean(m && m.il) || clean(rawIl),
-        ilce: clean(m && m.ilce) || clean(rawIlce)
-      };
-    }
-    return { il: clean(rawIl), ilce: clean(rawIlce) };
-  }
-
   async function resolveWorldPlace(lat, lon) {
     const coord = fmtCoord(lat, lon);
     const key = `${lat.toFixed(4)},${lon.toFixed(4)}`;
@@ -10776,7 +10765,7 @@
 
     const nom = await safeJson(
       `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}&zoom=18&addressdetails=1&accept-language=tr`,
-      2200
+      2600
     );
     if (nom && nom.address) {
       const a = nom.address;
@@ -10798,7 +10787,7 @@
     if (!il || !ilce || !mah) {
       const bdc = await safeJson(
         `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&localityLanguage=tr`,
-        2200
+        2600
       );
       if (bdc) {
         const admin = (bdc.localityInfo && bdc.localityInfo.administrative) || [];
@@ -10824,13 +10813,17 @@
       }
     }
 
-    const banked = bankFallback(lat, lon, il, ilce);
-    il = banked.il || il || country || "";
-    ilce = banked.ilce || ilce || "";
+    // Dis servis il veya ilce vermediyse bankadan yakinca eslestirme yap
+    if ((!il || !ilce) && typeof window.ewMatchTrIlIlce === "function") {
+      const banked = window.ewMatchTrIlIlce(il, ilce, lat, lon);
+      if (!il && clean(banked.il)) il = clean(banked.il);
+      if (!ilce && clean(banked.ilce)) ilce = clean(banked.ilce);
+    }
 
+    if (!il && country) il = country;
     if (isSamePlace(ilce, il)) ilce = "";
     if (!mah || isSamePlace(mah, ilce) || isSamePlace(mah, il)) {
-      mah = ilce ? `${ilce} Merkez` : (il || country || coord);
+      mah = coord;
     }
 
     const out = {
@@ -10852,15 +10845,6 @@
     const key = `${coord}|${Math.round(px || 0)},${Math.round(py || 0)}`;
     if (key === lastKey) return;
     lastKey = key;
-
-    const instantBank = bankFallback(lat, lon, "", "");
-    current = Object.assign({}, current, {
-      coord,
-      il: instantBank.il || current.il || "—",
-      ilce: instantBank.ilce || "—",
-      mah: instantBank.ilce ? `${instantBank.ilce} Merkez` : coord
-    });
-    paintBoth(current);
 
     const resolved = await resolveWorldPlace(lat, lon);
     if (key !== lastKey) return;
@@ -11724,7 +11708,7 @@
           const d = km(lat, lon, info.lat, info.lon);
           if (d < bestD) { bestD = d; bestIl = ilAdi; }
         }
-        if (bestD <= 150) matchedIl = bestIl;
+        if (bestD <= 85) matchedIl = bestIl;
       }
 
       if (!matchedIlce) {
@@ -11736,7 +11720,7 @@
           const d = km(lat, lon, row.lat, row.lon);
           if (d < bestDist) { bestDist = d; bestRow = row; }
         }
-        if (bestRow && bestDist <= 95) {
+        if (bestRow && bestDist <= 42) {
           matchedIl = matchedIl || bestRow.il;
           matchedIlce = bestRow.ilce;
         }
