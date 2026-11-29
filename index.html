@@ -439,6 +439,39 @@
 
 <script id="ew-ecmwf-cache-and-color-guard">
 
+  if (!window.__ewStrict429ThrottleInstalled) {
+    window.__ewStrict429ThrottleInstalled = true;
+    const _rawFetch = window.fetch.bind(window);
+    let _omCooldownUntil = 0;
+    let _lastForecastAt = 0;
+    window.fetch = async function(input, init) {
+      const u = typeof input === "string" ? input : (input && input.url ? input.url : "");
+      if (u.includes("open-meteo.com")) {
+        const now = Date.now();
+        if (now < _omCooldownUntil) {
+          return new Response(JSON.stringify({ error: true, reason: "om_429_cooldown" }), {
+            status: 429, headers: { "Content-Type": "application/json" }
+          });
+        }
+        // Sik gelen tekil forecast/ecmwf tarama isteklerini seyrelt
+        const isBulkScan = u.includes("forecast_days=3") || u.includes("forecast_days=1");
+        if (isBulkScan && (now - _lastForecastAt) < 1200) {
+          return new Response(JSON.stringify({ error: true, reason: "om_throttled" }), {
+            status: 429, headers: { "Content-Type": "application/json" }
+          });
+        }
+        if (isBulkScan) _lastForecastAt = now;
+        const r = await _rawFetch(input, init);
+        if (r.status === 429) {
+          _omCooldownUntil = Date.now() + 45000;
+        }
+        return r;
+      }
+      return _rawFetch(input, init);
+    };
+  }
+
+
   if (!window.__ewForceCurrentHourDisplay) {
     window.__ewForceCurrentHourDisplay = true;
     const NOW_STORE = "ew_marmara_now_val_v3";
