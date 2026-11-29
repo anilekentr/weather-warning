@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="tr">
 <head>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg'/>">
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Eken Weather — ECMWF Panel, İl/İlçe/Mahalle & CBAR</title>
@@ -438,6 +439,48 @@
 </style>
 
 <script id="ew-ecmwf-cache-and-color-guard">
+
+  if (!window.__ewFineTune429Installed) {
+    window.__ewFineTune429Installed = true;
+    const _fFine = window.fetch.bind(window);
+    let _grid1CooldownUntil = 0;
+    let _lastGrid1At = 0;
+    let _ov502Until = 0;
+    window.fetch = async function(input, init) {
+      const u = typeof input === "string" ? input : (input && input.url ? input.url : "");
+      if (u.includes("overpass-api.de")) {
+        if (Date.now() < _ov502Until) {
+          return new Response(JSON.stringify({ elements: [] }), {
+            status: 200, headers: { "Content-Type": "application/json" }
+          });
+        }
+        const rOv = await _fFine(input, init);
+        if (!rOv.ok || rOv.status === 502 || rOv.status === 429) {
+          _ov502Until = Date.now() + 120000;
+          return new Response(JSON.stringify({ elements: [] }), {
+            status: 200, headers: { "Content-Type": "application/json" }
+          });
+        }
+        return rOv;
+      }
+      if (u.includes("open-meteo.com") && u.includes("forecast_days=1")) {
+        const now = Date.now();
+        if (now < _grid1CooldownUntil || (now - _lastGrid1At) < 2500) {
+          return new Response(JSON.stringify({ error: true, reason: "grid1_paced" }), {
+            status: 429, headers: { "Content-Type": "application/json" }
+          });
+        }
+        _lastGrid1At = now;
+        const rG = await _fFine(input, init);
+        if (rG.status === 429) {
+          _grid1CooldownUntil = Date.now() + 60000;
+        }
+        return rG;
+      }
+      return _fFine(input, init);
+    };
+  }
+
 
   if (!window.__ewStrict429ThrottleInstalled) {
     window.__ewStrict429ThrottleInstalled = true;
