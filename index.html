@@ -440,6 +440,110 @@
 
 <script id="ew-ecmwf-cache-and-color-guard">
 
+  if (!window.__ewPurpleToRedScaleInstalled) {
+    window.__ewPurpleToRedScaleInstalled = true;
+
+    const EW_STOPS = [
+      { v: -10.0, c: [138,  43, 226], hex: "#8a2be2" }, // Mor
+      { v:   0.0, c: [ 30, 144, 255], hex: "#1e90ff" }, // Mavi
+      { v:  10.0, c: [ 46, 204, 113], hex: "#2ecc71" }, // Yeşil
+      { v:  20.0, c: [241, 196,  15], hex: "#f1c40f" }, // Sarı
+      { v:  30.0, c: [243, 112,  33], hex: "#f37021" }, // Turuncu
+      { v:  40.0, c: [215,  30,  30], hex: "#d71e1e" }  // Kırmızı
+    ];
+
+    window.ewTempToColor = function(t) {
+      const x = Math.max(-10, Math.min(40, Number(t)));
+      if (!Number.isFinite(x)) return "rgb(46, 204, 113)";
+      for (let i = 0; i < EW_STOPS.length - 1; i++) {
+        const a = EW_STOPS[i], b = EW_STOPS[i + 1];
+        if (x >= a.v && x <= b.v) {
+          const r = (x - a.v) / (b.v - a.v || 1);
+          const rgb = a.c.map((ch, idx) => Math.round(ch + (b.c[idx] - ch) * r));
+          return `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`;
+        }
+      }
+      return "rgb(215, 30, 30)";
+    };
+
+    function applyPurpleToRedBarAndValues() {
+      try {
+        const gradCss = "linear-gradient(90deg, #8a2be2 0%, #1e90ff 20%, #2ecc71 40%, #f1c40f 60%, #f37021 80%, #d71e1e 100%)";
+
+        // CBAR gradyan çubuğunu güncelle
+        const cbar = document.getElementById("ew-pro-cbar");
+        if (cbar) {
+          cbar.querySelectorAll("div, canvas, span").forEach(el => {
+            const st = getComputedStyle(el);
+            const r = el.getBoundingClientRect();
+            const hasGrad = (st.backgroundImage && st.backgroundImage.includes("gradient")) || (r.width > 120 && r.height >= 6 && r.height <= 32);
+            if (hasGrad && !el.id) {
+              el.style.background = gradCss;
+              el.style.backgroundImage = gradCss;
+            }
+          });
+        }
+
+        // Seçili sıcaklığı okuyup renkleri uygula
+        const valEl = document.getElementById("ew-pro-var-val");
+        let curTemp = 14.2;
+        if (valEl) {
+          const m = (valEl.textContent || "").match(/-?\d+(?:\.\d+)?/);
+          if (m) curTemp = parseFloat(m[0]);
+        }
+        const col = window.ewTempToColor(curTemp);
+
+        const cbarVal = document.getElementById("ew-pro-cbar-val");
+        if (cbarVal) cbarVal.style.color = col;
+
+        document.querySelectorAll("div, span").forEach(el => {
+          if (el.children && el.children.length > 0) return;
+          const txt = (el.textContent || "").trim();
+          if (/^-?\d+(?:\.\d+)?\s*°C$/.test(txt)) {
+            const pBox = el.parentElement;
+            if (pBox && pBox !== document.body && !pBox.closest("#ew-pro-panel")) {
+              pBox.style.backgroundColor = col;
+              pBox.style.borderColor = col;
+              pBox.style.color = (curTemp >= 28 || curTemp <= -4) ? "#fff" : "#111";
+            }
+          }
+        });
+      } catch (_) {}
+    }
+
+    setInterval(applyPurpleToRedBarAndValues, 600);
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", applyPurpleToRedBarAndValues);
+    } else {
+      applyPurpleToRedBarAndValues();
+    }
+  }
+
+
+  if (!window.__ewLocalSampleLoaderInstalled) {
+    window.__ewLocalSampleLoaderInstalled = true;
+    const _fOrig = window.fetch.bind(window);
+    window.fetch = async function(input, init) {
+      const u = typeof input === "string" ? input : (input && input.url ? input.url : "");
+      if (u.includes("open-meteo.com")) {
+        const res = await _fOrig(input, init);
+        if (res.status === 429) {
+          try {
+            const locRes = await _fOrig("./latest_sample.json", { cache: "no-store" });
+            if (locRes && locRes.ok) {
+              return new Response(await locRes.text(), {
+                status: 200, headers: { "Content-Type": "application/json" }
+              });
+            }
+          } catch (_) {}
+        }
+        return res;
+      }
+      return _fOrig(input, init);
+    };
+  }
+
+
   if (!window.__ewFineTune429Installed) {
     window.__ewFineTune429Installed = true;
     const _fFine = window.fetch.bind(window);
