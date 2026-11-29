@@ -3850,7 +3850,7 @@
       } catch (_) {}
     }
     renderRightPanelNow();
-  }, 800);
+  }, 2500);
 
   setTimeout(() => {
     refreshPickedPointAndVar(pickedPoint.lat, pickedPoint.lon, detectSelectedVariable());
@@ -5643,7 +5643,8 @@
       const res = await fetch(url);
       if (!res.ok) return null;
       const j = await res.json();
-      const arr = j && j.hourly && Array.isArray(j.hourly[code]) ? j.hourly[code] : null;
+      if (res.status === 429) { _omRateLimitUntil = Date.now() + 8000; return NaN; }
+      const arr = j && j.hourly && Array.isArray(j.hourly[cleanCode]) ? j.hourly[cleanCode] : null;
       if (arr && arr.length) {
         seriesCache.set(key, arr);
         return arr;
@@ -7691,12 +7692,15 @@
     });
   }
 
+  let _omRateLimitUntil = 0;
   async function fetchPointVal(lat, lng, code) {
-    if (!code) return NaN;
+    const cleanCode = (code === undefined || code === null) ? "" : String(code).trim();
+    if (!cleanCode || cleanCode === "0" || cleanCode.toLowerCase() === "undefined" || cleanCode.toLowerCase() === "null") return NaN;
+    if (Date.now() < _omRateLimitUntil) return NaN;
     const key = `${lat.toFixed(3)},${lng.toFixed(3)}:${code}`;
     if (valCache.has(key)) return valCache.get(key);
     try {
-      const url = `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(lat.toFixed(4))}&longitude=${encodeURIComponent(lng.toFixed(4))}&hourly=${encodeURIComponent(code)}&timezone=auto&forecast_days=2`;
+      const url = `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(lat.toFixed(4))}&longitude=${encodeURIComponent(lng.toFixed(4))}&hourly=${encodeURIComponent(cleanCode)}&timezone=auto&forecast_days=2`;
       const res = await fetch(url);
       if (!res.ok) return NaN;
       const j = await res.json();
