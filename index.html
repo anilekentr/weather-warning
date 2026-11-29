@@ -10608,10 +10608,10 @@
   let lastKey = "";
   let lastPointer = { x: null, y: null };
   let current = {
-    coord: "40.9110°N, 26.4221°E",
+    coord: "40.7262°N, 26.3603°E",
     il: "Edirne",
-    ilce: "İpsala",
-    mah: "40.9110°N, 26.4221°E"
+    ilce: "Enez",
+    mah: "40.7262°N, 26.3603°E"
   };
 
   function clean(v) {
@@ -10813,7 +10813,6 @@
       }
     }
 
-    // Dis servis il veya ilce vermediyse bankadan yakinca eslestirme yap
     if ((!il || !ilce) && typeof window.ewMatchTrIlIlce === "function") {
       const banked = window.ewMatchTrIlIlce(il, ilce, lat, lon);
       if (!il && clean(banked.il)) il = clean(banked.il);
