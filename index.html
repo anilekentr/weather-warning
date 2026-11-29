@@ -437,6 +437,137 @@
   }
 </style>
 
+<script id="ew-ecmwf-cache-and-color-guard">
+(function () {
+  if (window.__ewEcmwfGuardInstalled) return;
+  window.__ewEcmwfGuardInstalled = true;
+
+  const MEM_CACHE = new Map();
+  const INFLIGHT = new Map();
+  const TTL_MS = 15 * 60 * 1000; // 15 dk onbellek
+  let cooldownUntil = 0;
+
+  function storageGet(k) {
+    try {
+      const raw = sessionStorage.getItem(k);
+      if (!raw) return null;
+      const obj = JSON.parse(raw);
+      if (!obj || !obj.ts || !obj.payload) return null;
+      if (Date.now() - obj.ts > TTL_MS) return null;
+      return obj.payload;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function storageSet(k, payload) {
+    try {
+      sessionStorage.setItem(k, JSON.stringify({ ts: Date.now(), payload }));
+    } catch (_) {}
+  }
+
+  function canonEcmwfUrl(urlStr) {
+    try {
+      const u = new URL(urlStr, window.location.origin);
+      if (!u.hostname.includes("open-meteo.com") || !u.pathname.includes("/v1/ecmwf")) return null;
+      const p = new URLSearchParams(u.searchParams);
+      // Koordinatlari 2 ondaliga yuvarlayarak yakin nokta isteklerini birlestir
+      const normCoord = (val) => String(val || "")
+        .split(",")
+        .map(x => {
+          const n = parseFloat(x);
+          return Number.isFinite(n) ? n.toFixed(2) : x.trim();
+        })
+        .join(",");
+      if (p.has("latitude")) p.set("latitude", normCoord(p.get("latitude")));
+      if (p.has("longitude")) p.set("longitude", normCoord(p.get("longitude")));
+      p.delete("forecast_days");
+      const sorted = Array.from(p.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+      const canonParams = new URLSearchParams(sorted);
+      return `${u.origin}${u.pathname}?${canonParams.toString()}`;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function makeJsonResponse(payload, status) {
+    return new Response(JSON.stringify(payload), {
+      status: status || 200,
+      headers: { "Content-Type": "application/json; charset=utf-8", "X-EW-Cache": "HIT" }
+    });
+  }
+
+  const origFetch = window.fetch.bind(window);
+  window.fetch = async function (input, init) {
+    const rawUrl = typeof input === "string" ? input : (input && input.url) || "";
+    const cKey = canonEcmwfUrl(rawUrl);
+    if (!cKey) return origFetch(input, init);
+
+    if (MEM_CACHE.has(cKey)) {
+      return makeJsonResponse(MEM_CACHE.get(cKey), 200);
+    }
+    const diskHit = storageGet("ew_ec_" + cKey);
+    if (diskHit) {
+      MEM_CACHE.set(cKey, diskHit);
+      return makeJsonResponse(diskHit, 200);
+    }
+
+    if (INFLIGHT.has(cKey)) {
+      const shared = await INFLIGHT.get(cKey);
+      return shared ? makeJsonResponse(shared, 200) : origFetch(input, init);
+    }
+
+    if (Date.now() < cooldownUntil) {
+      for (const [, v] of MEM_CACHE.entries()) {
+        return makeJsonResponse(v, 200);
+      }
+    }
+
+    const promise = (async () => {
+      try {
+        const res = await origFetch(input, init);
+        if (res.status === 429) {
+          cooldownUntil = Date.now() + 25000; // 25 sn bekleme penceresi
+          for (const [, v] of MEM_CACHE.entries()) return v;
+          return null;
+        }
+        if (!res.ok) return null;
+        const clone = res.clone();
+        const data = await clone.json();
+        MEM_CACHE.set(cKey, data);
+        storageSet("ew_ec_" + cKey, data);
+        return data;
+      } catch (_) {
+        for (const [, v] of MEM_CACHE.entries()) return v;
+        return null;
+      } finally {
+        INFLIGHT.delete(cKey);
+      }
+    })();
+
+    INFLIGHT.set(cKey, promise);
+    const data = await promise;
+    if (data) return makeJsonResponse(data, 200);
+    return origFetch(input, init);
+  };
+
+  // Veri geldiginde CBAR 'Veri bekleniyor' yazisini temizleyip degeri yansitma yardimcisi
+  window.ewSyncCbarFromValue = function (val, unit) {
+    const u = unit || "°C";
+    if (!Number.isFinite(val)) return;
+    const formatted = `${val.toFixed(1)} ${u}`;
+    const cbar = document.querySelector(".ew-pro-cbar, [class*='cbar']") || document.body;
+    if (cbar) {
+      const walkers = Array.from(cbar.querySelectorAll("div, span"));
+      for (const el of walkers) {
+        if (el.children.length === 0 && /veri bekleniyor/i.test((el.textContent || "").trim())) {
+          el.textContent = `ECMWF Aktif · ${formatted}`;
+        }
+      }
+    }
+  };
+})();
+</script>
 </head>
 <body>
   <div id="map"></div>
