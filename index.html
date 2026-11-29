@@ -10592,5 +10592,237 @@
   setTimeout(bindEvents, 400);
 })();
 </script>
+<script id="ew-both-cursor-and-right-panel">
+(function () {
+  const CONTINENTS = new Set([
+    "avrupa", "europe", "asya", "asia", "kuzey amerika", "north america",
+    "güney amerika", "south america", "afrika", "africa", "okyanusya", "oceania",
+    "antarktika", "antarctica"
+  ]);
+
+  const LOCAL_SEMT_MAH = [
+    { il: "İstanbul", ilce: "Fatih", mah: "Yedikule", lat: 40.9945, lon: 28.9235, r: 0.9 },
+    { il: "İstanbul", ilce: "Fatih", mah: "Kocamustafapaşa", lat: 41.0012, lon: 28.9322, r: 0.8 },
+    { il: "İstanbul", ilce: "Fatih", mah: "Samatya", lat: 40.9990, lon: 28.9398, r: 0.7 },
+    { il: "İstanbul", ilce: "Fatih", mah: "Cerrahpaşa", lat: 41.0052, lon: 28.9415, r: 0.7 },
+    { il: "İstanbul", ilce: "Fatih", mah: "Aksaray", lat: 41.0085, lon: 28.9525, r: 0.7 },
+    { il: "İstanbul", ilce: "Fatih", mah: "Sultanahmet", lat: 41.0065, lon: 28.9765, r: 0.8 },
+    { il: "İstanbul", ilce: "Fatih", mah: "Eminönü", lat: 41.0158, lon: 28.9725, r: 0.7 },
+    { il: "İstanbul", ilce: "Beyoğlu", mah: "Karaköy", lat: 41.0235, lon: 28.9765, r: 0.7 },
+    { il: "İstanbul", ilce: "Beyoğlu", mah: "Taksim", lat: 41.0370, lon: 28.9855, r: 0.8 },
+    { il: "İstanbul", ilce: "Beşiktaş", mah: "Ortaköy", lat: 41.0505, lon: 29.0268, r: 0.8 },
+    { il: "İstanbul", ilce: "Beşiktaş", mah: "Bebek", lat: 41.0778, lon: 29.0442, r: 0.8 },
+    { il: "İstanbul", ilce: "Kadıköy", mah: "Moda", lat: 40.9828, lon: 29.0265, r: 0.9 },
+    { il: "İstanbul", ilce: "Kadıköy", mah: "Fenerbahçe", lat: 40.9712, lon: 29.0390, r: 0.9 },
+    { il: "İstanbul", ilce: "Üsküdar", mah: "Kuzguncuk", lat: 41.0358, lon: 29.0318, r: 0.8 },
+    { il: "İstanbul", ilce: "Bakırköy", mah: "Yeşilköy", lat: 40.9620, lon: 28.8250, r: 1.3 },
+    { il: "İstanbul", ilce: "Adalar", mah: "Büyükada", lat: 40.8615, lon: 29.1245, r: 2.5 },
+    { il: "İstanbul", ilce: "Adalar", mah: "Heybeliada", lat: 40.8768, lon: 29.0942, r: 2.0 },
+    { il: "İstanbul", ilce: "Adalar", mah: "Burgazada", lat: 40.8808, lon: 29.0655, r: 1.6 },
+    { il: "İstanbul", ilce: "Adalar", mah: "Kınalıada", lat: 40.9112, lon: 29.0495, r: 1.4 }
+  ];
+
+  const cache = new Map();
+  let lastKey = "";
+  let current = {
+    coord: "40.9989°N, 28.9273°E",
+    il: "—",
+    ilce: "—",
+    mah: "—",
+    px: null,
+    py: null
+  };
+
+  function km(a, b, c, d) {
+    const R = 6371;
+    const x = (c - a) * Math.PI / 180;
+    const y = (d - b) * Math.PI / 180;
+    const s = Math.sin(x / 2) ** 2 + Math.cos(a * Math.PI / 180) * Math.cos(c * Math.PI / 180) * Math.sin(y / 2) ** 2;
+    return R * 2 * Math.atan2(Math.sqrt(s), Math.sqrt(1 - s));
+  }
+
+  function clean(v) {
+    const s = String(v || "").trim();
+    if (!s || s === "—" || s === "-" || s === "–" || /^(null|undefined|nan)$/i.test(s)) return "";
+    if (CONTINENTS.has(s.toLocaleLowerCase("tr-TR"))) return "";
+    return s;
+  }
+
+  function same(a, b) {
+    if (!a || !b) return false;
+    return a.trim().toLocaleLowerCase("tr-TR") === b.trim().toLocaleLowerCase("tr-TR");
+  }
+
+  function fmtCoord(lat, lon) {
+    const ns = lat >= 0 ? "N" : "S";
+    const ew = lon >= 0 ? "E" : "W";
+    return `${Math.abs(lat).toFixed(4)}°${ns}, ${Math.abs(lon).toFixed(4)}°${ew}`;
+  }
+
+  async function safeJson(url, ms) {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), ms || 2200);
+    try {
+      const r = await fetch(url, { signal: ctrl.signal, headers: { Accept: "application/json" } });
+      if (!r.ok) return null;
+      return await r.json();
+    } catch (_) {
+      return null;
+    } finally {
+      clearTimeout(t);
+    }
+  }
+
+  function setRightRow(labelPrefix, val) {
+    const rp = document.getElementById("ew-right-info") || document.querySelector("[id*='right'][id*='info']");
+    if (!rp) return;
+    const nodes = Array.from(rp.querySelectorAll("div, span, p, td, li, strong, label"));
+    for (const el of nodes) {
+      if (el.children.length > 1) continue;
+      const t = (el.textContent || "").trim();
+      if (t.startsWith(labelPrefix)) {
+        const target = el.querySelector("span:last-child, strong:last-child, b:last-child");
+        if (target && target !== el) {
+          if (target.textContent !== val) target.textContent = val;
+          return;
+        }
+        const parts = t.split(":");
+        if (parts.length >= 2) {
+          const next = `${parts[0]}: ${val}`;
+          if (el.textContent !== next) el.textContent = next;
+          return;
+        }
+      }
+    }
+  }
+
+  function paintBoth(info) {
+    if (!info) return;
+
+    const riCoord = document.getElementById("ew-ri-coord");
+    if (riCoord && riCoord.textContent !== info.coord) {
+      riCoord.textContent = info.coord;
+    }
+    setRightRow("İl / Şehir", info.il || "—");
+    setRightRow("İlçe", info.ilce || "—");
+    setRightRow("Mahalle", info.mah || "—");
+
+    const box = document.getElementById("ew-cursor-location-box") || document.querySelector("[id*='cursor'][id*='box']");
+    if (box) {
+      const nextHtml =
+        `<div style="font-weight:700;color:#7dd3fc;">${info.coord}</div>` +
+        `<div style="font-weight:600;color:#f8fafc;margin-top:1px;">İl: ${info.il || "—"} · İlçe: ${info.ilce || "—"}</div>` +
+        `<div style="color:#fde68a;font-weight:600;margin-top:1px;">Semt/Mahalle: ${info.mah || "—"}</div>`;
+      if (box.innerHTML !== nextHtml) {
+        box.innerHTML = nextHtml;
+      }
+    }
+  }
+
+  async function resolveGeo(lat, lon) {
+    const coord = fmtCoord(lat, lon);
+    const key = `${lat.toFixed(4)},${lon.toFixed(4)}`;
+    if (cache.has(key)) {
+      return Object.assign({}, cache.get(key), { coord });
+    }
+
+    let il = "";
+    let ilce = "";
+    let mah = "";
+
+    const nom = await safeJson(
+      `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}&zoom=18&addressdetails=1&accept-language=tr`,
+      2200
+    );
+    if (nom && nom.address) {
+      const a = nom.address;
+      il = clean(a.province || a.state || a.region || a.city);
+      ilce = clean(a.county || a.district || a.city_district || a.town || a.municipality);
+      mah = clean(a.neighbourhood || a.suburb || a.quarter || a.village || a.hamlet || a.residential || a.island);
+    }
+
+    if (!il || !ilce || !mah) {
+      const bdc = await safeJson(
+        `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&localityLanguage=tr`,
+        2200
+      );
+      if (bdc) {
+        const admin = (bdc.localityInfo && bdc.localityInfo.administrative) || [];
+        const info = (bdc.localityInfo && bdc.localityInfo.informative) || [];
+        if (!il) il = clean(bdc.principalSubdivision || (admin[1] && admin[1].name));
+        if (!ilce) ilce = clean(bdc.city || bdc.locality || (admin[2] && admin[2].name) || (admin[3] && admin[3].name));
+        if (!mah) mah = clean((info[0] && info[0].name) || (admin[4] && admin[4].name) || bdc.locality);
+      }
+    }
+
+    if (!mah) {
+      let best = null, bestD = Infinity;
+      for (const p of LOCAL_SEMT_MAH) {
+        const d = km(lat, lon, p.lat, p.lon);
+        if (d <= p.r && d < bestD) { bestD = d; best = p; }
+      }
+      if (best) {
+        mah = best.mah;
+        if (!il) il = best.il;
+        if (!ilce) ilce = best.ilce;
+      }
+    }
+
+    if (same(ilce, il)) ilce = "";
+    if (same(mah, ilce) || same(mah, il)) mah = "";
+
+    const out = {
+      coord,
+      il: il || "—",
+      ilce: ilce || "—",
+      mah: mah || "—"
+    };
+    cache.set(key, out);
+    return out;
+  }
+
+  async function onPoint(lat, lon, px, py) {
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+    const coord = fmtCoord(lat, lon);
+    const key = `${coord}|${Math.round(px || 0)},${Math.round(py || 0)}`;
+    if (key === lastKey) return;
+    lastKey = key;
+
+    current = Object.assign({}, current, { coord, px, py });
+    paintBoth(current);
+
+    const resolved = await resolveGeo(lat, lon);
+    if (key !== lastKey) return;
+    current = Object.assign({}, resolved, { px, py });
+    paintBoth(current);
+  }
+
+  function bind() {
+    const m = window.__ewMap || window.map;
+    if (m && !m.__ewBothCursorRightBound) {
+      m.__ewBothCursorRightBound = true;
+      m.on("mousemove", (e) => {
+        if (!e || !e.latlng) return;
+        const cp = e.containerPoint || {};
+        onPoint(e.latlng.lat, e.latlng.lng, cp.x, cp.y);
+      });
+      m.on("click", (e) => {
+        if (!e || !e.latlng) return;
+        const cp = e.containerPoint || {};
+        lastKey = "";
+        onPoint(e.latlng.lat, e.latlng.lng, cp.x, cp.y);
+      });
+    }
+    paintBoth(current);
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", bind);
+  } else {
+    bind();
+  }
+  setTimeout(bind, 400);
+})();
+</script>
 </body>
 </html>
