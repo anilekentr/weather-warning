@@ -439,6 +439,56 @@
 
 <script id="ew-ecmwf-cache-and-color-guard">
 
+  if (!window.__ewNetResilienceInstalled) {
+    window.__ewNetResilienceInstalled = true;
+    const _baseFetch = window.fetch.bind(window);
+    let _omBlockUntil = 0;
+    let _ovBlockUntil = 0;
+    window.fetch = async function(input, init) {
+      const u = typeof input === "string" ? input : (input && input.url ? input.url : "");
+      if (u.includes("favicon.ico")) {
+        return new Response("", { status: 204 });
+      }
+      if (u.includes("overpass-api.de")) {
+        if (Date.now() < _ovBlockUntil) {
+          return new Response(JSON.stringify({ elements: [] }), {
+            status: 200, headers: { "Content-Type": "application/json" }
+          });
+        }
+        const ctrl = new AbortController();
+        const tid = setTimeout(() => ctrl.abort(), 3500);
+        try {
+          const r = await _baseFetch(input, Object.assign({}, init || {}, { signal: ctrl.signal }));
+          clearTimeout(tid);
+          if (!r.ok || r.status === 429) {
+            _ovBlockUntil = Date.now() + 60000;
+            return new Response(JSON.stringify({ elements: [] }), {
+              status: 200, headers: { "Content-Type": "application/json" }
+            });
+          }
+          return r;
+        } catch (_) {
+          clearTimeout(tid);
+          _ovBlockUntil = Date.now() + 60000;
+          return new Response(JSON.stringify({ elements: [] }), {
+            status: 200, headers: { "Content-Type": "application/json" }
+          });
+        }
+      }
+      if (u.includes("open-meteo.com") && Date.now() < _omBlockUntil) {
+        return new Response(JSON.stringify({ error: true, reason: "rate_cooldown" }), {
+          status: 429, headers: { "Content-Type": "application/json" }
+        });
+      }
+      const res = await _baseFetch(input, init);
+      if (u.includes("open-meteo.com") && res.status === 429) {
+        _omBlockUntil = Date.now() + 20000;
+      }
+      return res;
+    };
+  }
+
+
   if (!window.__ewGeoSilenceInstalled) {
     window.__ewGeoSilenceInstalled = true;
     const _prevFetch = window.fetch.bind(window);
