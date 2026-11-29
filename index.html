@@ -10625,6 +10625,8 @@
     return String(v || "")
       .trim()
       .toLocaleLowerCase("tr-TR")
+      .replace(/İ/g, "i")
+      .replace(/I/g, "ı")
       .replace(/\b(mahallesi|mah\.?|semti|ilçesi|ilcesi|ili)\b/gi, "")
       .replace(/\s+/g, " ")
       .trim();
@@ -10651,6 +10653,22 @@
     if (m[2].toUpperCase() === "S") lat = -lat;
     if (m[4].toUpperCase() === "W") lon = -lon;
     return { lat, lon, coord: fmtCoord(lat, lon) };
+  }
+
+  function findParentIlFromBank(rawIlce) {
+    const bank = window.EW_TR_81_BANK;
+    const target = normKey(rawIlce);
+    if (!bank || !target) return "";
+    for (const [ilAdi, info] of Object.entries(bank)) {
+      for (const item of (info.ilceler || [])) {
+        const ilceAdi = Array.isArray(item) ? item[0] : item;
+        const nCand = normKey(ilceAdi);
+        if (nCand && nCand !== "merkez" && (nCand === target || target.includes(nCand) || nCand.includes(target))) {
+          return ilAdi;
+        }
+      }
+    }
+    return "";
   }
 
   async function safeJson(url, ms) {
@@ -10753,7 +10771,7 @@
 
   async function resolveWorldPlace(lat, lon) {
     const coord = fmtCoord(lat, lon);
-    const key = `${lat.toFixed(4)},${lon.toFixed(4)}`;
+    const key = `v2:${lat.toFixed(4)},${lon.toFixed(4)}`;
     if (cache.has(key)) {
       return Object.assign({}, cache.get(key), { coord });
     }
@@ -10813,10 +10831,16 @@
       }
     }
 
-    if ((!il || !ilce) && typeof window.ewMatchTrIlIlce === "function") {
+    if (typeof window.ewMatchTrIlIlce === "function") {
       const banked = window.ewMatchTrIlIlce(il, ilce, lat, lon);
-      if (!il && clean(banked.il)) il = clean(banked.il);
-      if (!ilce && clean(banked.ilce)) ilce = clean(banked.ilce);
+      if (clean(banked.ilce)) ilce = clean(banked.ilce);
+      if (clean(banked.il)) il = clean(banked.il);
+    }
+
+    // Ilce adi bankada kesin bir ile aitse (ornegin Enez / Kesan -> Edirne), dis servisin hatali ilini ez
+    const authoritativeIl = findParentIlFromBank(ilce);
+    if (authoritativeIl) {
+      il = authoritativeIl;
     }
 
     if (!il && country) il = country;
@@ -10841,7 +10865,7 @@
       lastPointer = { x: px, y: py };
     }
     const coord = fmtCoord(lat, lon);
-    const key = `${coord}|${Math.round(px || 0)},${Math.round(py || 0)}`;
+    const key = `v2:${coord}|${Math.round(px || 0)},${Math.round(py || 0)}`;
     if (key === lastKey) return;
     lastKey = key;
 
