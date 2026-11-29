@@ -12910,5 +12910,125 @@
   };
 })();
 </script>
+<script id="ew-var-standard-scale">
+(function() {
+  if (window.__ewVarStandardScaleInstalled) return;
+  window.__ewVarStandardScaleInstalled = true;
+
+  const COLORS = [
+    [124,  58, 237], // Mor
+    [ 37,  99, 235], // Mavi
+    [ 22, 163,  74], // Yesil
+    [234, 179,   8], // Sari
+    [249, 115,  22], // Turuncu
+    [220,  38,  38]  // Kirmizi
+  ];
+
+  const BAR_GRAD = "linear-gradient(90deg, rgb(124,58,237) 0%, rgb(37,99,235) 20%, rgb(22,163,74) 40%, rgb(234,179,8) 60%, rgb(249,115,22) 80%, rgb(220,38,38) 100%)";
+
+  function getScaleForVar(varName) {
+    const k = (varName || "").toLowerCase();
+    if (k.includes("humidity") || k.includes("nem") || k.includes("cloud") || k.includes("bulut")) {
+      return [0, 20, 40, 60, 80, 100];
+    }
+    if (k.includes("wind") || k.includes("ruzgar") || k.includes("gust")) {
+      return [0, 15, 30, 50, 75, 100];
+    }
+    if (k.includes("precip") || k.includes("rain") || k.includes("snow") || k.includes("yagis") || k.includes("kar")) {
+      return [0, 2, 5, 15, 30, 50];
+    }
+    if (k.includes("pressure") || k.includes("basinc") || k.includes("msl") || k.includes("hpa")) {
+      return [980, 995, 1010, 1020, 1030, 1040];
+    }
+    if (k.includes("radiation") || k.includes("radyasyon") || k.includes("solar") || k.includes("uv")) {
+      return [0, 200, 400, 600, 800, 1000];
+    }
+    return [-10, 0, 10, 20, 30, 40];
+  }
+
+  function colorFromStops(val, stops) {
+    const x = Number(val);
+    if (!Number.isFinite(x)) return "rgb(22, 163, 74)";
+    if (x <= stops[0]) {
+      const c = COLORS[0];
+      return "rgb(" + c[0] + ", " + c[1] + ", " + c[2] + ")";
+    }
+    if (x >= stops[stops.length - 1]) {
+      const c = COLORS[COLORS.length - 1];
+      return "rgb(" + c[0] + ", " + c[1] + ", " + c[2] + ")";
+    }
+    for (let i = 0; i < stops.length - 1; i++) {
+      const a = stops[i], b = stops[i + 1];
+      if (x >= a && x <= b) {
+        const t = (x - a) / (b - a || 1);
+        const ca = COLORS[i], cb = COLORS[i + 1];
+        const r = Math.round(ca[0] + (cb[0] - ca[0]) * t);
+        const g = Math.round(ca[1] + (cb[1] - ca[1]) * t);
+        const bl = Math.round(ca[2] + (cb[2] - ca[2]) * t);
+        return "rgb(" + r + ", " + g + ", " + bl + ")";
+      }
+    }
+    const c = COLORS[2];
+    return "rgb(" + c[0] + ", " + c[1] + ", " + c[2] + ")";
+  }
+
+  function parseNum(txt) {
+    const m = (txt || "").match(/-?\d+(?:\.\d+)?/);
+    return m ? parseFloat(m[0]) : null;
+  }
+
+  function applyVarStandardScale() {
+    try {
+      const varLabelEl = document.getElementById("ew-pro-var-label") || document.getElementById("ew-pro-cbar-title");
+      const varName = varLabelEl ? (varLabelEl.textContent || "") : "";
+      const stops = getScaleForVar(varName);
+
+      const cbar = document.getElementById("ew-pro-cbar");
+      if (cbar) {
+        cbar.querySelectorAll("div, canvas").forEach(el => {
+          const r = el.getBoundingClientRect();
+          const st = getComputedStyle(el);
+          if (r.width >= 140 && r.height >= 6 && r.height <= 28 && (st.backgroundImage.includes("gradient") || el.tagName === "CANVAS")) {
+            el.style.background = BAR_GRAD;
+            el.style.backgroundImage = BAR_GRAD;
+          }
+        });
+
+        const tickTexts = [];
+        cbar.querySelectorAll("span, div").forEach(el => {
+          if (el.children && el.children.length > 0) return;
+          const t = (el.textContent || "").trim();
+          if (/^-?\d+(?:\.\d+)?(?:\s*[°%A-Za-z/²]+)?$/.test(t) && el.id !== "ew-pro-cbar-val") {
+            const r = el.getBoundingClientRect();
+            if (r.width > 12 && r.height > 8 && r.height < 30 && r.top >= cbar.getBoundingClientRect().top + 10) {
+              tickTexts.push(el);
+            }
+          }
+        });
+        if (tickTexts.length === stops.length) {
+          tickTexts.forEach((el, idx) => {
+            el.textContent = String(stops[idx]);
+          });
+        }
+      }
+
+      const valEl = document.getElementById("ew-pro-var-val");
+      const curVal = valEl ? parseNum(valEl.textContent) : null;
+      if (curVal !== null) {
+        const col = colorFromStops(curVal, stops);
+        const cbarVal = document.getElementById("ew-pro-cbar-val");
+        if (cbarVal) cbarVal.style.color = col;
+      }
+    } catch (_) {}
+  }
+
+  setInterval(applyVarStandardScale, 800);
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", applyVarStandardScale);
+  } else {
+    applyVarStandardScale();
+  }
+})();
+</script>
 </body>
 </html>
