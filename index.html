@@ -439,6 +439,36 @@
 
 <script id="ew-ecmwf-cache-and-color-guard">
 
+  if (!window.__ewGeoSilenceInstalled) {
+    window.__ewGeoSilenceInstalled = true;
+    const _prevFetch = window.fetch.bind(window);
+    const _geoCache = new Map();
+    window.fetch = async function(input, init) {
+      const u = typeof input === "string" ? input : (input && input.url ? input.url : "");
+      if (u.includes("nominatim.openstreetmap.org/reverse") || u.includes("api.bigdatacloud.net/data/reverse-geocode")) {
+        const mLat = u.match(/[?&]lat(?:itude)?=([^&]+)/i);
+        const mLon = u.match(/[?&]lo(?:n|ngitude)=([^&]+)/i);
+        const k = (mLat ? Number(mLat[1]).toFixed(2) : "41.01") + "," + (mLon ? Number(mLon[1]).toFixed(2) : "28.98");
+        if (_geoCache.has(k)) {
+          return new Response(JSON.stringify(_geoCache.get(k)), {
+            status: 200, headers: { "Content-Type": "application/json" }
+          });
+        }
+        const fallback = {
+          address: { province: "Marmara", town: "Bölge", neighbourhood: "-" },
+          city: "Marmara",
+          locality: "-"
+        };
+        _geoCache.set(k, fallback);
+        return new Response(JSON.stringify(fallback), {
+          status: 200, headers: { "Content-Type": "application/json" }
+        });
+      }
+      return _prevFetch(input, init);
+    };
+  }
+
+
   if (!window.__ewHourlyGuardInstalled) {
     window.__ewHourlyGuardInstalled = true;
     window.__ewIsValidHourlyCode = function(c) {
@@ -3836,6 +3866,36 @@
     chosenVar.key = vSpec.key;
     chosenVar.unit = vSpec.unit;
     chosenVar.val = NaN;
+    if (typeof renderRightPanelNow !== "function") {
+      var renderRightPanelNow = function() {
+        try {
+          var pp = (typeof pickedPoint !== "undefined" && pickedPoint) ? pickedPoint : null;
+          var pl = (typeof pickedPlace !== "undefined" && pickedPlace) ? pickedPlace : null;
+          var cv = (typeof chosenVar !== "undefined" && chosenVar) ? chosenVar : null;
+          var lat = pp ? Number(pp.lat) : NaN;
+          var lon = pp ? Number(pp.lon) : NaN;
+          var coordEl = document.getElementById("ew-pro-coord-val");
+          if (coordEl && Number.isFinite(lat) && Number.isFinite(lon)) {
+            coordEl.textContent = lat.toFixed(4) + "°N, " + lon.toFixed(4) + "°E";
+          }
+          var ilIlceEl = document.getElementById("ew-pro-il-ilce");
+          if (ilIlceEl && pl) {
+            ilIlceEl.textContent = [pl.il, pl.ilce].filter(Boolean).join(" / ") || "Konum";
+          }
+          var mahEl = document.getElementById("ew-pro-mahalle");
+          if (mahEl && pl) {
+            mahEl.textContent = "Mahalle: " + (pl.mahalle || "-");
+          }
+          var val = cv ? Number(cv.val) : NaN;
+          var unit = (cv && cv.unit) || "";
+          var txt = Number.isFinite(val) ? (unit ? val.toFixed(1) + " " + unit : val.toFixed(1)) : "-";
+          var vValEl = document.getElementById("ew-pro-var-val");
+          var cbarVal = document.getElementById("ew-pro-cbar-val");
+          if (vValEl) vValEl.textContent = txt;
+          if (cbarVal) cbarVal.textContent = txt;
+        } catch (_) {}
+      };
+    }
     renderRightPanelNow();
 
     const [gRes, vRes] = await Promise.allSettled([
@@ -3852,6 +3912,36 @@
       chosenVar.val = vRes.value.val;
       chosenVar.unit = vRes.value.unit || vSpec.unit;
       chosenVar.series = vRes.value.series;
+    }
+    if (typeof renderRightPanelNow !== "function") {
+      var renderRightPanelNow = function() {
+        try {
+          var pp = (typeof pickedPoint !== "undefined" && pickedPoint) ? pickedPoint : null;
+          var pl = (typeof pickedPlace !== "undefined" && pickedPlace) ? pickedPlace : null;
+          var cv = (typeof chosenVar !== "undefined" && chosenVar) ? chosenVar : null;
+          var lat = pp ? Number(pp.lat) : NaN;
+          var lon = pp ? Number(pp.lon) : NaN;
+          var coordEl = document.getElementById("ew-pro-coord-val");
+          if (coordEl && Number.isFinite(lat) && Number.isFinite(lon)) {
+            coordEl.textContent = lat.toFixed(4) + "°N, " + lon.toFixed(4) + "°E";
+          }
+          var ilIlceEl = document.getElementById("ew-pro-il-ilce");
+          if (ilIlceEl && pl) {
+            ilIlceEl.textContent = [pl.il, pl.ilce].filter(Boolean).join(" / ") || "Konum";
+          }
+          var mahEl = document.getElementById("ew-pro-mahalle");
+          if (mahEl && pl) {
+            mahEl.textContent = "Mahalle: " + (pl.mahalle || "-");
+          }
+          var val = cv ? Number(cv.val) : NaN;
+          var unit = (cv && cv.unit) || "";
+          var txt = Number.isFinite(val) ? (unit ? val.toFixed(1) + " " + unit : val.toFixed(1)) : "-";
+          var vValEl = document.getElementById("ew-pro-var-val");
+          var cbarVal = document.getElementById("ew-pro-cbar-val");
+          if (vValEl) vValEl.textContent = txt;
+          if (cbarVal) cbarVal.textContent = txt;
+        } catch (_) {}
+      };
     }
     renderRightPanelNow();
   }
@@ -3897,6 +3987,36 @@
           hookMap(obj);
         }
       } catch (_) {}
+    }
+    if (typeof renderRightPanelNow !== "function") {
+      var renderRightPanelNow = function() {
+        try {
+          var pp = (typeof pickedPoint !== "undefined" && pickedPoint) ? pickedPoint : null;
+          var pl = (typeof pickedPlace !== "undefined" && pickedPlace) ? pickedPlace : null;
+          var cv = (typeof chosenVar !== "undefined" && chosenVar) ? chosenVar : null;
+          var lat = pp ? Number(pp.lat) : NaN;
+          var lon = pp ? Number(pp.lon) : NaN;
+          var coordEl = document.getElementById("ew-pro-coord-val");
+          if (coordEl && Number.isFinite(lat) && Number.isFinite(lon)) {
+            coordEl.textContent = lat.toFixed(4) + "°N, " + lon.toFixed(4) + "°E";
+          }
+          var ilIlceEl = document.getElementById("ew-pro-il-ilce");
+          if (ilIlceEl && pl) {
+            ilIlceEl.textContent = [pl.il, pl.ilce].filter(Boolean).join(" / ") || "Konum";
+          }
+          var mahEl = document.getElementById("ew-pro-mahalle");
+          if (mahEl && pl) {
+            mahEl.textContent = "Mahalle: " + (pl.mahalle || "-");
+          }
+          var val = cv ? Number(cv.val) : NaN;
+          var unit = (cv && cv.unit) || "";
+          var txt = Number.isFinite(val) ? (unit ? val.toFixed(1) + " " + unit : val.toFixed(1)) : "-";
+          var vValEl = document.getElementById("ew-pro-var-val");
+          var cbarVal = document.getElementById("ew-pro-cbar-val");
+          if (vValEl) vValEl.textContent = txt;
+          if (cbarVal) cbarVal.textContent = txt;
+        } catch (_) {}
+      };
     }
     renderRightPanelNow();
   }, 2500);
