@@ -8945,7 +8945,7 @@
           var parts = [il, ilce, mahalle].filter(function (x, idx, arr) {
             return x && arr.indexOf(x) === idx;
           });
-          var label = parts.join(" / ") || "Açık Alan";
+          var label = parts.join(" / ") || "";
           placeStore.set(k, label);
           if (mySeq === placeSeq) {
             state.placeText = label;
@@ -8965,7 +8965,7 @@
           var il2 = (bj.principalSubdivision || bj.city || "").trim();
           var ilce2 = (bj.city || bj.locality || "").trim();
           var mah2 = (bj.localityInfo && bj.localityInfo.informative && bj.localityInfo.informative[0] && bj.localityInfo.informative[0].name) ? String(bj.localityInfo.informative[0].name).trim() : "";
-          var label2 = [il2, ilce2, mah2].filter(function (x, idx, arr) { return x && arr.indexOf(x) === idx; }).join(" / ") || "Açık Alan";
+          var label2 = [il2, ilce2, mah2].filter(function (x, idx, arr) { return x && arr.indexOf(x) === idx; }).join(" / ") || "";
           placeStore.set(k, label2);
           if (mySeq === placeSeq) {
             state.placeText = label2;
@@ -8977,7 +8977,7 @@
       } catch (_) {}
 
       if (mySeq === placeSeq) {
-        state.placeText = "Açık Alan / Bölge";
+        state.placeText = "";
         renderRightInfo();
         renderCursor();
       }
@@ -10320,5 +10320,68 @@
 </script>
 <!-- EW_CURSOR_PLACE_SYNC_END -->
 
+<!-- EW_CURSOR_RIGHT_GEO_SYNC_START -->
+<script>
+(function () {
+  if (window.__EW_CURSOR_RIGHT_GEO_SYNC__) return;
+  window.__EW_CURSOR_RIGHT_GEO_SYNC__ = true;
+
+  function parseParts(raw) {
+    var s = String(raw || "").trim();
+    if (!s || /^açık alan/i.test(s) || /^konum/i.test(s)) {
+      return { il: "", ilce: "", mah: "", full: "" };
+    }
+    s = s.replace(/\s*[·|]\s*Mahalle\s*:\s*/gi, " / ");
+    var parts = s.split("/").map(function (x) { return x.trim(); }).filter(Boolean);
+    var dedup = [];
+    for (var i = 0; i < parts.length; i++) {
+      if (dedup.indexOf(parts[i]) === -1) dedup.push(parts[i]);
+    }
+    return {
+      il: dedup[0] || "",
+      ilce: dedup[1] || "",
+      mah: dedup.slice(2).join(" / ") || "",
+      full: dedup.join(" / ")
+    };
+  }
+
+  function applyGeoEverywhere() {
+    var ilEl = document.getElementById("ew-g-il");
+    var ilceEl = document.getElementById("ew-g-ilce");
+    var mahEl = document.getElementById("ew-g-mah");
+
+    var curIl = ilEl ? (ilEl.textContent || "").trim() : "";
+    var curIlce = ilceEl ? (ilceEl.textContent || "").trim() : "";
+    var curMah = mahEl ? (mahEl.textContent || "").trim() : "";
+
+    var info = parseParts(
+      (window.state && window.state.placeText) ||
+      [curIl, curIlce, curMah].filter(function (v) { return v && v !== "—"; }).join(" / ")
+    );
+
+    if (!info.full) return;
+
+    if (ilEl) ilEl.textContent = info.il || "—";
+    if (ilceEl) ilceEl.textContent = info.ilce || "—";
+    if (mahEl) mahEl.textContent = info.mah || "—";
+
+    var tip = document.getElementById("ew-ecmwf-cursor");
+    if (tip) {
+      tip.querySelectorAll("div, span, p").forEach(function (node) {
+        var txt = (node.textContent || "").trim();
+        if (/^açık alan(\s*\/\s*bölge)?$/i.test(txt)) {
+          node.textContent = info.full;
+        }
+      });
+    }
+  }
+
+  applyGeoEverywhere();
+  var mo = new MutationObserver(applyGeoEverywhere);
+  mo.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+  setInterval(applyGeoEverywhere, 250);
+})();
+</script>
+<!-- EW_CURSOR_RIGHT_GEO_SYNC_END -->
 </body>
 </html>
