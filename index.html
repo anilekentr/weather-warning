@@ -10320,19 +10320,53 @@
 </script>
 <!-- EW_CURSOR_PLACE_SYNC_END -->
 
+
 <!-- EW_CURSOR_RIGHT_GEO_SYNC_START -->
 <script>
 (function () {
   if (window.__EW_CURSOR_RIGHT_GEO_SYNC__) return;
   window.__EW_CURSOR_RIGHT_GEO_SYNC__ = true;
 
-  function parseParts(raw) {
+  function cleanPart(v) {
+    var s = String(v || "").trim();
+    if (!s || s === "—" || s === "-" || /^açık alan/i.test(s) || /^konum/i.test(s) || /^mahalle\s*:/i.test(s)) {
+      return "";
+    }
+    return s;
+  }
+
+  function extractFromCursorDom() {
+    var tip = document.getElementById("ew-ecmwf-cursor");
+    if (!tip) return "";
+    var lines = (tip.innerText || tip.textContent || "")
+      .split(/\r?\n/)
+      .map(function (x) { return x.trim(); })
+      .filter(Boolean);
+    for (var i = 0; i < lines.length; i++) {
+      var l = lines[i];
+      if (/°[NS]/i.test(l) || /°[EW]/i.test(l) || /sıcaklık|rüzgar|yağış|nem|basınç|hpa|°c/i.test(l)) {
+        continue;
+      }
+      if (l.indexOf("/") !== -1 || l.indexOf("·") !== -1) {
+        return l;
+      }
+    }
+    for (var j = 0; j < lines.length; j++) {
+      var l2 = lines[j];
+      if (!/°[NS]/i.test(l2) && !/°[EW]/i.test(l2) && !/sıcaklık|rüzgar|yağış|nem|basınç|hpa|°c/i.test(l2) && l2.length > 2) {
+        return l2;
+      }
+    }
+    return "";
+  }
+
+  function parseGeo(raw) {
     var s = String(raw || "").trim();
     if (!s || /^açık alan/i.test(s) || /^konum/i.test(s)) {
       return { il: "", ilce: "", mah: "", full: "" };
     }
     s = s.replace(/\s*[·|]\s*Mahalle\s*:\s*/gi, " / ");
-    var parts = s.split("/").map(function (x) { return x.trim(); }).filter(Boolean);
+    var parts = s.split("/").map(function (x) { return cleanPart(x); }).filter(Boolean);
     var dedup = [];
     for (var i = 0; i < parts.length; i++) {
       if (dedup.indexOf(parts[i]) === -1) dedup.push(parts[i]);
@@ -10345,25 +10379,27 @@
     };
   }
 
-  function applyGeoEverywhere() {
+  function syncRightFromCursor() {
+    var cursorRaw = extractFromCursorDom();
+    var stateRaw = (window.state && window.state.placeText) ? window.state.placeText : "";
+    var info = parseGeo(cursorRaw || stateRaw);
+    if (!info.full) return;
+
     var ilEl = document.getElementById("ew-g-il");
     var ilceEl = document.getElementById("ew-g-ilce");
     var mahEl = document.getElementById("ew-g-mah");
 
-    var curIl = ilEl ? (ilEl.textContent || "").trim() : "";
-    var curIlce = ilceEl ? (ilceEl.textContent || "").trim() : "";
-    var curMah = mahEl ? (mahEl.textContent || "").trim() : "";
+    var nextIl = info.il || "—";
+    var nextIlce = info.ilce || "—";
+    var nextMah = info.mah || "—";
 
-    var info = parseParts(
-      (window.state && window.state.placeText) ||
-      [curIl, curIlce, curMah].filter(function (v) { return v && v !== "—"; }).join(" / ")
-    );
+    if (ilEl && ilEl.textContent !== nextIl) ilEl.textContent = nextIl;
+    if (ilceEl && ilceEl.textContent !== nextIlce) ilceEl.textContent = nextIlce;
+    if (mahEl && mahEl.textContent !== nextMah) mahEl.textContent = nextMah;
 
-    if (!info.full) return;
-
-    if (ilEl) ilEl.textContent = info.il || "—";
-    if (ilceEl) ilceEl.textContent = info.ilce || "—";
-    if (mahEl) mahEl.textContent = info.mah || "—";
+    if (window.state && info.full && window.state.placeText !== info.full) {
+      window.state.placeText = info.full;
+    }
 
     var tip = document.getElementById("ew-ecmwf-cursor");
     if (tip) {
@@ -10376,10 +10412,10 @@
     }
   }
 
-  applyGeoEverywhere();
-  var mo = new MutationObserver(applyGeoEverywhere);
+  syncRightFromCursor();
+  var mo = new MutationObserver(syncRightFromCursor);
   mo.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
-  setInterval(applyGeoEverywhere, 250);
+  setInterval(syncRightFromCursor, 200);
 })();
 </script>
 <!-- EW_CURSOR_RIGHT_GEO_SYNC_END -->
