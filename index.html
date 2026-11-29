@@ -10592,6 +10592,7 @@
   setTimeout(bindEvents, 400);
 })();
 </script>
+
 <script id="ew-both-cursor-and-right-panel">
 (function () {
   const CONTINENTS = new Set([
@@ -10605,7 +10606,7 @@
     { il: "İstanbul", ilce: "Fatih", mah: "Kocamustafapaşa", lat: 41.0012, lon: 28.9322, r: 0.8 },
     { il: "İstanbul", ilce: "Fatih", mah: "Samatya", lat: 40.9990, lon: 28.9398, r: 0.7 },
     { il: "İstanbul", ilce: "Fatih", mah: "Cerrahpaşa", lat: 41.0052, lon: 28.9415, r: 0.7 },
-    { il: "İstanbul", ilce: "Fatih", mah: "Aksaray", lat: 41.0085, lon: 28.9525, r: 0.7 },
+    { il: "İstanbul", ilce: "Fatih", mah: "Aksaray", lat: 41.0114, lon: 28.9510, r: 0.8 },
     { il: "İstanbul", ilce: "Fatih", mah: "Sultanahmet", lat: 41.0065, lon: 28.9765, r: 0.8 },
     { il: "İstanbul", ilce: "Fatih", mah: "Eminönü", lat: 41.0158, lon: 28.9725, r: 0.7 },
     { il: "İstanbul", ilce: "Beyoğlu", mah: "Karaköy", lat: 41.0235, lon: 28.9765, r: 0.7 },
@@ -10625,12 +10626,10 @@
   const cache = new Map();
   let lastKey = "";
   let current = {
-    coord: "40.9989°N, 28.9273°E",
-    il: "—",
-    ilce: "—",
-    mah: "—",
-    px: null,
-    py: null
+    coord: "41.0114°N, 28.9510°E",
+    il: "İstanbul",
+    ilce: "Fatih",
+    mah: "Aksaray"
   };
 
   function km(a, b, c, d) {
@@ -10659,6 +10658,16 @@
     return `${Math.abs(lat).toFixed(4)}°${ns}, ${Math.abs(lon).toFixed(4)}°${ew}`;
   }
 
+  function parseCoordStr(txt) {
+    const m = String(txt || "").match(/([0-9]+(?:\.[0-9]+)?)\s*°\s*([NS])\s*,\s*([0-9]+(?:\.[0-9]+)?)\s*°\s*([EW])/i);
+    if (!m) return null;
+    let lat = parseFloat(m[1]);
+    let lon = parseFloat(m[3]);
+    if (m[2].toUpperCase() === "S") lat = -lat;
+    if (m[4].toUpperCase() === "W") lon = -lon;
+    return { lat, lon, coord: fmtCoord(lat, lon) };
+  }
+
   async function safeJson(url, ms) {
     const ctrl = new AbortController();
     const t = setTimeout(() => ctrl.abort(), ms || 2200);
@@ -10671,6 +10680,24 @@
     } finally {
       clearTimeout(t);
     }
+  }
+
+  function findCursorTooltipEl() {
+    const explicit = document.getElementById("ew-cursor-location-box");
+    if (explicit) return explicit;
+    const all = Array.from(document.querySelectorAll("div, span"));
+    for (const el of all) {
+      if (el.id === "ew-right-info" || el.closest("#ew-right-info")) continue;
+      if (el.children.length > 6) continue;
+      const txt = (el.textContent || "").trim();
+      if (/°[NS]\s*,\s*[0-9]+(?:\.[0-9]+)?°[EW]/i.test(txt) && txt.length < 180) {
+        const rect = el.getBoundingClientRect();
+        if (rect.width > 80 && rect.width < 420 && rect.height > 20 && rect.height < 180) {
+          return el;
+        }
+      }
+    }
+    return null;
   }
 
   function setRightRow(labelPrefix, val) {
@@ -10707,14 +10734,18 @@
     setRightRow("İlçe", info.ilce || "—");
     setRightRow("Mahalle", info.mah || "—");
 
-    const box = document.getElementById("ew-cursor-location-box") || document.querySelector("[id*='cursor'][id*='box']");
-    if (box) {
-      const nextHtml =
-        `<div style="font-weight:700;color:#7dd3fc;">${info.coord}</div>` +
-        `<div style="font-weight:600;color:#f8fafc;margin-top:1px;">İl: ${info.il || "—"} · İlçe: ${info.ilce || "—"}</div>` +
-        `<div style="color:#fde68a;font-weight:600;margin-top:1px;">Semt/Mahalle: ${info.mah || "—"}</div>`;
-      if (box.innerHTML !== nextHtml) {
-        box.innerHTML = nextHtml;
+    const tip = findCursorTooltipEl();
+    if (tip) {
+      let badge = tip.querySelector("[data-ew-geo-line='1']");
+      if (!badge) {
+        badge = document.createElement("div");
+        badge.setAttribute("data-ew-geo-line", "1");
+        badge.style.cssText = "margin-top:3px;font-size:11px;line-height:1.35;color:#e2e8f0;font-weight:600;";
+        tip.appendChild(badge);
+      }
+      const nextText = `İl: ${info.il || "—"} · İlçe: ${info.ilce || "—"} · Semt/Mahalle: ${info.mah || "—"}`;
+      if (badge.textContent !== nextText) {
+        badge.textContent = nextText;
       }
     }
   }
@@ -10755,14 +10786,14 @@
       }
     }
 
-    if (!mah) {
+    if (!mah || !il || !ilce) {
       let best = null, bestD = Infinity;
       for (const p of LOCAL_SEMT_MAH) {
         const d = km(lat, lon, p.lat, p.lon);
-        if (d <= p.r && d < bestD) { bestD = d; best = p; }
+        if (d <= p.r * 2.2 && d < bestD) { bestD = d; best = p; }
       }
       if (best) {
-        mah = best.mah;
+        if (!mah) mah = best.mah;
         if (!il) il = best.il;
         if (!ilce) ilce = best.ilce;
       }
@@ -10788,12 +10819,12 @@
     if (key === lastKey) return;
     lastKey = key;
 
-    current = Object.assign({}, current, { coord, px, py });
+    current = Object.assign({}, current, { coord });
     paintBoth(current);
 
     const resolved = await resolveGeo(lat, lon);
     if (key !== lastKey) return;
-    current = Object.assign({}, resolved, { px, py });
+    current = resolved;
     paintBoth(current);
   }
 
@@ -10812,6 +10843,14 @@
         lastKey = "";
         onPoint(e.latlng.lat, e.latlng.lng, cp.x, cp.y);
       });
+    }
+    const tip = findCursorTooltipEl();
+    if (tip) {
+      const parsed = parseCoordStr(tip.textContent);
+      if (parsed && parsed.coord !== current.coord) {
+        onPoint(parsed.lat, parsed.lon, 0, 0);
+        return;
+      }
     }
     paintBoth(current);
   }
