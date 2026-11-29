@@ -599,6 +599,166 @@
   }
 
 
+  if (!window.__ewPanelAndCacheFixInstalled) {
+    window.__ewPanelAndCacheFixInstalled = true;
+    const STORAGE_KEY = "ew_marmara_last_vals_v1";
+    let memCache = {};
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) memCache = JSON.parse(raw) || {};
+    } catch (_) {}
+
+    function saveCachedVal(lat, lon, varKey, val, unit) {
+      if (!Number.isFinite(Number(val))) return;
+      const k = `${Number(lat).toFixed(2)},${Number(lon).toFixed(2)}:${varKey || "temperature_2m"}`;
+      memCache[k] = { val: Number(val), unit: unit || "°C", ts: Date.now() };
+      memCache["last:" + (varKey || "temperature_2m")] = {
+        val: Number(val), unit: unit || "°C", lat: Number(lat), lon: Number(lon), ts: Date.now()
+      };
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(memCache));
+      } catch (_) {}
+    }
+
+    function readCachedVal(lat, lon, varKey) {
+      const vk = varKey || "temperature_2m";
+      const exact = memCache[`${Number(lat).toFixed(2)},${Number(lon).toFixed(2)}:${vk}`];
+      if (exact && Number.isFinite(Number(exact.val))) return exact;
+      const fallback = memCache["last:" + vk] || memCache["last:temperature_2m"];
+      if (fallback && Number.isFinite(Number(fallback.val))) return fallback;
+      return null;
+    }
+
+    const LANDMARKS = [
+      { lat: 41.0082, lon: 28.9784, il: "İstanbul", ilce: "Fatih", mahalle: "Sultanahmet / Eminönü" },
+      { lat: 40.9965, lon: 28.9265, il: "İstanbul", ilce: "Zeytinburnu", mahalle: "Yedikule" },
+      { lat: 41.0020, lon: 28.9360, il: "İstanbul", ilce: "Fatih", mahalle: "Kocamustafapaşa / Cerrahpaşa" },
+      { lat: 40.9909, lon: 29.0293, il: "İstanbul", ilce: "Kadıköy", mahalle: "Caferağa / Moda" },
+      { lat: 41.0422, lon: 29.0083, il: "İstanbul", ilce: "Beşiktaş", mahalle: "Sinanpaşa" },
+      { lat: 40.8794, lon: 29.0706, il: "İstanbul", ilce: "Adalar", mahalle: "Burgazada" },
+      { lat: 40.8806, lon: 29.0511, il: "İstanbul", ilce: "Adalar", mahalle: "Kınalıada" },
+      { lat: 40.8764, lon: 29.0992, il: "İstanbul", ilce: "Adalar", mahalle: "Heybeliada" },
+      { lat: 40.8586, lon: 29.1264, il: "İstanbul", ilce: "Adalar", mahalle: "Maden / Büyükada" },
+      { lat: 40.1885, lon: 29.0610, il: "Bursa", ilce: "Osmangazi", mahalle: "Çekirge / Merkez" },
+      { lat: 40.7654, lon: 29.9408, il: "Kocaeli", ilce: "İzmit", mahalle: "Ömerağa" },
+      { lat: 40.9780, lon: 27.5110, il: "Tekirdağ", ilce: "Süleymanpaşa", mahalle: "Hürriyet" },
+      { lat: 40.1553, lon: 26.4142, il: "Çanakkale", ilce: "Merkez", mahalle: "Kemalpaşa" },
+      { lat: 41.6771, lon: 26.5557, il: "Edirne", ilce: "Merkez", mahalle: "Sabuni" },
+      { lat: 41.4018, lon: 27.3586, il: "Kırklareli", ilce: "Lüleburgaz", mahalle: "Kurtuluş" },
+      { lat: 40.6500, lon: 29.2667, il: "Yalova", ilce: "Merkez", mahalle: "Süleymanbey" },
+      { lat: 40.7767, lon: 30.3781, il: "Sakarya", ilce: "Adapazarı", mahalle: "Tığcılar" },
+      { lat: 39.6484, lon: 27.8826, il: "Balıkesir", ilce: "Karesi", mahalle: "Paşaalanı" },
+      { lat: 38.4237, lon: 27.1428, il: "İzmir", ilce: "Konak", mahalle: "Alsancak" },
+      { lat: 39.9334, lon: 32.8597, il: "Ankara", ilce: "Çankaya", mahalle: "Kızılay" }
+    ];
+
+    function resolveLocalPlace(lat, lon) {
+      let best = null, bestDist = Infinity;
+      for (const lm of LANDMARKS) {
+        const d = Math.hypot(lm.lat - lat, lm.lon - lon);
+        if (d < bestDist) { bestDist = d; best = lm; }
+      }
+      if (best && bestDist <= 0.35) {
+        return { il: best.il, ilce: best.ilce, mahalle: best.mahalle };
+      }
+      const inTr = lat >= 35.8 && lat <= 42.3 && lon >= 25.6 && lon <= 44.8;
+      if (inTr) {
+        const region = lat > 40.2 && lon < 31.5 ? "Marmara" : (lon < 29.5 ? "Ege" : "Anadolu");
+        return {
+          il: best && bestDist < 1.2 ? best.il : region,
+          ilce: `${lat.toFixed(2)}°N, ${lon.toFixed(2)}°E`,
+          mahalle: "İstasyon / Grid Hücresi"
+        };
+      }
+      return {
+        il: "Avrupa / Balkanlar",
+        ilce: `${lat.toFixed(2)}°N`,
+        mahalle: `${lon.toFixed(2)}°E`
+      };
+    }
+
+    const _origFetch = window.fetch.bind(window);
+    window.fetch = async function(input, init) {
+      const u = typeof input === "string" ? input : (input && input.url ? input.url : "");
+      if (u.includes("nominatim.openstreetmap.org/reverse") || u.includes("api.bigdatacloud.net/data/reverse-geocode")) {
+        const mLat = u.match(/[?&]lat(?:itude)?=([^&]+)/i);
+        const mLon = u.match(/[?&]lo(?:n|ngitude)=([^&]+)/i);
+        const lat = mLat ? Number(mLat[1]) : 41.0082;
+        const lon = mLon ? Number(mLon[1]) : 28.9784;
+        const pInfo = resolveLocalPlace(lat, lon);
+        return new Response(JSON.stringify({
+          address: {
+            province: pInfo.il,
+            state: pInfo.il,
+            town: pInfo.ilce,
+            county: pInfo.ilce,
+            neighbourhood: pInfo.mahalle
+          },
+          city: pInfo.il,
+          locality: pInfo.mahalle
+        }), { status: 200, headers: { "Content-Type": "application/json" } });
+      }
+      const res = await _origFetch(input, init);
+      if (u.includes("open-meteo.com") && res.ok) {
+        try {
+          const clone = res.clone();
+          const data = await clone.json();
+          const mLat = u.match(/[?&]latitude=([^&]+)/i);
+          const mLon = u.match(/[?&]longitude=([^&]+)/i);
+          const mVar = u.match(/[?&]hourly=([^&]+)/i);
+          const lat = mLat ? Number(mLat[1]) : 41.0082;
+          const lon = mLon ? Number(mLon[1]) : 28.9784;
+          const vKey = mVar ? decodeURIComponent(mVar[1]).split(",")[0] : "temperature_2m";
+          const arr = data && data.hourly && Array.isArray(data.hourly[vKey]) ? data.hourly[vKey] : null;
+          const unit = (data && data.hourly_units && data.hourly_units[vKey]) || "°C";
+          if (arr && arr.length) {
+            const firstNum = arr.map(Number).find(Number.isFinite);
+            if (Number.isFinite(firstNum)) {
+              saveCachedVal(lat, lon, vKey, firstNum, unit);
+            }
+          }
+        } catch (_) {}
+      }
+      return res;
+    };
+
+    window.addEventListener("DOMContentLoaded", function() {
+      setInterval(() => {
+        try {
+          const coordEl = document.getElementById("ew-pro-coord-val");
+          const ilIlceEl = document.getElementById("ew-pro-il-ilce");
+          const mahEl = document.getElementById("ew-pro-mahalle");
+          const vValEl = document.getElementById("ew-pro-var-val");
+          const cbarVal = document.getElementById("ew-pro-cbar-val");
+          const txtCoord = (coordEl && coordEl.textContent) || "";
+          const m = txtCoord.match(/(-?\d+(?:\.\d+)?)°[NS],\s*(-?\d+(?:\.\d+)?)°[EW]/i);
+          const lat = m ? Number(m[1]) : 41.0082;
+          const lon = m ? Number(m[2]) : 28.9784;
+          const loc = resolveLocalPlace(lat, lon);
+          if (ilIlceEl && (ilIlceEl.textContent.includes("Bölge") || ilIlceEl.textContent.trim() === "-")) {
+            ilIlceEl.textContent = `${loc.il} / ${loc.ilce}`;
+          }
+          if (mahEl && (mahEl.textContent.includes("Bölge Merkez") || mahEl.textContent.trim() === "Mahalle: -")) {
+            mahEl.textContent = `Mahalle: ${loc.mahalle}`;
+          }
+          const curValText = (vValEl && vValEl.textContent.trim()) || "";
+          const curCbarText = (cbarVal && cbarVal.textContent.trim()) || "";
+          if (!curValText || curValText === "-" || curValText.startsWith("—")) {
+            const cached = readCachedVal(lat, lon, "temperature_2m");
+            if (cached) {
+              const formatted = `${Number(cached.val).toFixed(1)} ${cached.unit || "°C"}`;
+              if (vValEl) vValEl.textContent = formatted;
+              if (cbarVal) cbarVal.textContent = formatted;
+            }
+          } else if (!curCbarText || curCbarText === "-" || curCbarText.startsWith("—")) {
+            if (cbarVal) cbarVal.textContent = curValText;
+          }
+        } catch (_) {}
+      }, 1500);
+    });
+  }
+
+
   if (!window.__ewNetResilienceInstalled) {
     window.__ewNetResilienceInstalled = true;
     const _baseFetch = window.fetch.bind(window);
