@@ -10593,6 +10593,7 @@
 })();
 </script>
 
+
 <script id="ew-both-cursor-and-right-panel">
 (function () {
   const CONTINENTS = new Set([
@@ -10601,44 +10602,15 @@
     "antarktika", "antarctica"
   ]);
 
-  const LOCAL_SEMT_MAH = [
-    { il: "İstanbul", ilce: "Fatih", mah: "Yedikule", lat: 40.9945, lon: 28.9235, r: 0.9 },
-    { il: "İstanbul", ilce: "Fatih", mah: "Kocamustafapaşa", lat: 41.0012, lon: 28.9322, r: 0.8 },
-    { il: "İstanbul", ilce: "Fatih", mah: "Samatya", lat: 40.9990, lon: 28.9398, r: 0.7 },
-    { il: "İstanbul", ilce: "Fatih", mah: "Cerrahpaşa", lat: 41.0052, lon: 28.9415, r: 0.7 },
-    { il: "İstanbul", ilce: "Fatih", mah: "Aksaray", lat: 41.0114, lon: 28.9510, r: 0.8 },
-    { il: "İstanbul", ilce: "Fatih", mah: "Sultanahmet", lat: 41.0065, lon: 28.9765, r: 0.8 },
-    { il: "İstanbul", ilce: "Fatih", mah: "Eminönü", lat: 41.0158, lon: 28.9725, r: 0.7 },
-    { il: "İstanbul", ilce: "Beyoğlu", mah: "Karaköy", lat: 41.0235, lon: 28.9765, r: 0.7 },
-    { il: "İstanbul", ilce: "Beyoğlu", mah: "Taksim", lat: 41.0370, lon: 28.9855, r: 0.8 },
-    { il: "İstanbul", ilce: "Beşiktaş", mah: "Ortaköy", lat: 41.0505, lon: 29.0268, r: 0.8 },
-    { il: "İstanbul", ilce: "Beşiktaş", mah: "Bebek", lat: 41.0778, lon: 29.0442, r: 0.8 },
-    { il: "İstanbul", ilce: "Kadıköy", mah: "Moda", lat: 40.9828, lon: 29.0265, r: 0.9 },
-    { il: "İstanbul", ilce: "Kadıköy", mah: "Fenerbahçe", lat: 40.9712, lon: 29.0390, r: 0.9 },
-    { il: "İstanbul", ilce: "Üsküdar", mah: "Kuzguncuk", lat: 41.0358, lon: 29.0318, r: 0.8 },
-    { il: "İstanbul", ilce: "Bakırköy", mah: "Yeşilköy", lat: 40.9620, lon: 28.8250, r: 1.3 },
-    { il: "İstanbul", ilce: "Adalar", mah: "Büyükada", lat: 40.8615, lon: 29.1245, r: 2.5 },
-    { il: "İstanbul", ilce: "Adalar", mah: "Heybeliada", lat: 40.8768, lon: 29.0942, r: 2.0 },
-    { il: "İstanbul", ilce: "Adalar", mah: "Burgazada", lat: 40.8808, lon: 29.0655, r: 1.6 },
-    { il: "İstanbul", ilce: "Adalar", mah: "Kınalıada", lat: 40.9112, lon: 29.0495, r: 1.4 }
-  ];
-
   const cache = new Map();
   let lastKey = "";
+  let lastPointer = { x: null, y: null };
   let current = {
-    coord: "41.0114°N, 28.9510°E",
+    coord: "40.9910°N, 29.0276°E",
     il: "İstanbul",
-    ilce: "Fatih",
-    mah: "Aksaray"
+    ilce: "Kadıköy",
+    mah: "Moda"
   };
-
-  function km(a, b, c, d) {
-    const R = 6371;
-    const x = (c - a) * Math.PI / 180;
-    const y = (d - b) * Math.PI / 180;
-    const s = Math.sin(x / 2) ** 2 + Math.cos(a * Math.PI / 180) * Math.cos(c * Math.PI / 180) * Math.sin(y / 2) ** 2;
-    return R * 2 * Math.atan2(Math.sqrt(s), Math.sqrt(1 - s));
-  }
 
   function clean(v) {
     const s = String(v || "").trim();
@@ -10647,9 +10619,20 @@
     return s;
   }
 
-  function same(a, b) {
-    if (!a || !b) return false;
-    return a.trim().toLocaleLowerCase("tr-TR") === b.trim().toLocaleLowerCase("tr-TR");
+  function normKey(v) {
+    return String(v || "")
+      .trim()
+      .toLocaleLowerCase("tr-TR")
+      .replace(/\b(mahallesi|mah\.?|semti|ilçesi|ilcesi|ili)\b/gi, "")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  function isSamePlace(a, b) {
+    const ka = normKey(a);
+    const kb = normKey(b);
+    if (!ka || !kb) return false;
+    return ka === kb || ka.includes(kb) || kb.includes(ka);
   }
 
   function fmtCoord(lat, lon) {
@@ -10670,7 +10653,7 @@
 
   async function safeJson(url, ms) {
     const ctrl = new AbortController();
-    const t = setTimeout(() => ctrl.abort(), ms || 2200);
+    const t = setTimeout(() => ctrl.abort(), ms || 2400);
     try {
       const r = await fetch(url, { signal: ctrl.signal, headers: { Accept: "application/json" } });
       if (!r.ok) return null;
@@ -10682,22 +10665,31 @@
     }
   }
 
-  function findCursorTooltipEl() {
-    const explicit = document.getElementById("ew-cursor-location-box");
-    if (explicit) return explicit;
-    const all = Array.from(document.querySelectorAll("div, span"));
-    for (const el of all) {
-      if (el.id === "ew-right-info" || el.closest("#ew-right-info")) continue;
-      if (el.children.length > 6) continue;
+  function findCursorBox() {
+    const byId = document.getElementById("ew-cursor-location-box");
+    if (byId) return byId;
+
+    const candidates = Array.from(document.querySelectorAll("div, span"));
+    let best = null;
+    let bestArea = Infinity;
+
+    for (const el of candidates) {
+      if (el.id === "ew-right-info" || el.closest("#ew-right-info") || el.closest("#ew-panel")) continue;
+      if (el.children.length > 8) continue;
       const txt = (el.textContent || "").trim();
-      if (/°[NS]\s*,\s*[0-9]+(?:\.[0-9]+)?°[EW]/i.test(txt) && txt.length < 180) {
-        const rect = el.getBoundingClientRect();
-        if (rect.width > 80 && rect.width < 420 && rect.height > 20 && rect.height < 180) {
-          return el;
+      if (!/[0-9]+(?:\.[0-9]+)?\s*°\s*[NS]\s*,\s*[0-9]+(?:\.[0-9]+)?\s*°\s*[EW]/i.test(txt)) continue;
+      if (txt.length > 240) continue;
+
+      const r = el.getBoundingClientRect();
+      if (r.width >= 90 && r.width <= 460 && r.height >= 24 && r.height <= 220) {
+        const area = r.width * r.height;
+        if (area < bestArea) {
+          bestArea = area;
+          best = el;
         }
       }
     }
-    return null;
+    return best;
   }
 
   function setRightRow(labelPrefix, val) {
@@ -10726,31 +10718,38 @@
   function paintBoth(info) {
     if (!info) return;
 
+    const ilText = info.il || "—";
+    const ilceText = info.ilce || "—";
+    const mahText = info.mah || "—";
+
     const riCoord = document.getElementById("ew-ri-coord");
     if (riCoord && riCoord.textContent !== info.coord) {
       riCoord.textContent = info.coord;
     }
-    setRightRow("İl / Şehir", info.il || "—");
-    setRightRow("İlçe", info.ilce || "—");
-    setRightRow("Mahalle", info.mah || "—");
+    setRightRow("İl / Şehir", ilText);
+    setRightRow("İlçe", ilceText);
+    setRightRow("Mahalle", mahText);
 
-    const tip = findCursorTooltipEl();
-    if (tip) {
-      let badge = tip.querySelector("[data-ew-geo-line='1']");
-      if (!badge) {
-        badge = document.createElement("div");
-        badge.setAttribute("data-ew-geo-line", "1");
-        badge.style.cssText = "margin-top:3px;font-size:11px;line-height:1.35;color:#e2e8f0;font-weight:600;";
-        tip.appendChild(badge);
+    const box = findCursorBox();
+    if (box) {
+      let lineEl = box.querySelector("[data-ew-unified-geo='1']");
+      if (!lineEl) {
+        lineEl = document.createElement("div");
+        lineEl.setAttribute("data-ew-unified-geo", "1");
+        lineEl.style.cssText = "margin-top:3px;font-size:11px;line-height:1.35;color:#f8fafc;font-weight:600;";
+        box.appendChild(lineEl);
       }
-      const nextText = `İl: ${info.il || "—"} · İlçe: ${info.ilce || "—"} · Semt/Mahalle: ${info.mah || "—"}`;
-      if (badge.textContent !== nextText) {
-        badge.textContent = nextText;
+      const wanted = `İl: ${ilText} · İlçe: ${ilceText} · Semt/Mahalle: ${mahText}`;
+      if (lineEl.textContent !== wanted) {
+        lineEl.textContent = wanted;
+      }
+      if (typeof lastPointer.x === "number" && typeof lastPointer.y === "number") {
+        box.style.display = "block";
       }
     }
   }
 
-  async function resolveGeo(lat, lon) {
+  async function resolveWorldPlace(lat, lon) {
     const coord = fmtCoord(lat, lon);
     const key = `${lat.toFixed(4)},${lon.toFixed(4)}`;
     if (cache.has(key)) {
@@ -10760,47 +10759,63 @@
     let il = "";
     let ilce = "";
     let mah = "";
+    let country = "";
 
     const nom = await safeJson(
       `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}&zoom=18&addressdetails=1&accept-language=tr`,
-      2200
+      2400
     );
     if (nom && nom.address) {
       const a = nom.address;
+      country = clean(a.country);
       il = clean(a.province || a.state || a.region || a.city);
       ilce = clean(a.county || a.district || a.city_district || a.town || a.municipality);
-      mah = clean(a.neighbourhood || a.suburb || a.quarter || a.village || a.hamlet || a.residential || a.island);
+      mah = clean(
+        a.neighbourhood ||
+        a.suburb ||
+        a.quarter ||
+        a.village ||
+        a.hamlet ||
+        a.residential ||
+        a.island ||
+        a.borough
+      );
     }
 
     if (!il || !ilce || !mah) {
       const bdc = await safeJson(
         `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&localityLanguage=tr`,
-        2200
+        2400
       );
       if (bdc) {
         const admin = (bdc.localityInfo && bdc.localityInfo.administrative) || [];
         const info = (bdc.localityInfo && bdc.localityInfo.informative) || [];
+        if (!country) country = clean(bdc.countryName);
         if (!il) il = clean(bdc.principalSubdivision || (admin[1] && admin[1].name));
-        if (!ilce) ilce = clean(bdc.city || bdc.locality || (admin[2] && admin[2].name) || (admin[3] && admin[3].name));
-        if (!mah) mah = clean((info[0] && info[0].name) || (admin[4] && admin[4].name) || bdc.locality);
+        if (!ilce) {
+          ilce = clean(
+            bdc.city ||
+            bdc.locality ||
+            (admin[3] && admin[3].name) ||
+            (admin[2] && admin[2].name)
+          );
+        }
+        if (!mah) {
+          mah = clean(
+            (info[0] && info[0].name) ||
+            (admin[4] && admin[4].name) ||
+            (admin[5] && admin[5].name) ||
+            bdc.locality
+          );
+        }
       }
     }
 
-    if (!mah || !il || !ilce) {
-      let best = null, bestD = Infinity;
-      for (const p of LOCAL_SEMT_MAH) {
-        const d = km(lat, lon, p.lat, p.lon);
-        if (d <= p.r * 2.2 && d < bestD) { bestD = d; best = p; }
-      }
-      if (best) {
-        if (!mah) mah = best.mah;
-        if (!il) il = best.il;
-        if (!ilce) ilce = best.ilce;
-      }
+    if (!il && country) il = country;
+    if (isSamePlace(ilce, il)) ilce = "";
+    if (!mah || isSamePlace(mah, ilce) || isSamePlace(mah, il)) {
+      mah = ilce ? `${ilce} Merkez` : (il || country || coord);
     }
-
-    if (same(ilce, il)) ilce = "";
-    if (same(mah, ilce) || same(mah, il)) mah = "";
 
     const out = {
       coord,
@@ -10814,6 +10829,9 @@
 
   async function onPoint(lat, lon, px, py) {
     if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+    if (typeof px === "number" && typeof py === "number") {
+      lastPointer = { x: px, y: py };
+    }
     const coord = fmtCoord(lat, lon);
     const key = `${coord}|${Math.round(px || 0)},${Math.round(py || 0)}`;
     if (key === lastKey) return;
@@ -10822,7 +10840,7 @@
     current = Object.assign({}, current, { coord });
     paintBoth(current);
 
-    const resolved = await resolveGeo(lat, lon);
+    const resolved = await resolveWorldPlace(lat, lon);
     if (key !== lastKey) return;
     current = resolved;
     paintBoth(current);
@@ -10844,9 +10862,10 @@
         onPoint(e.latlng.lat, e.latlng.lng, cp.x, cp.y);
       });
     }
-    const tip = findCursorTooltipEl();
-    if (tip) {
-      const parsed = parseCoordStr(tip.textContent);
+
+    const box = findCursorBox();
+    if (box) {
+      const parsed = parseCoordStr(box.textContent);
       if (parsed && parsed.coord !== current.coord) {
         onPoint(parsed.lat, parsed.lon, 0, 0);
         return;
@@ -10860,7 +10879,7 @@
   } else {
     bind();
   }
-  setTimeout(bind, 400);
+  setTimeout(bind, 350);
 })();
 </script>
 </body>
