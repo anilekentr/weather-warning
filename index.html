@@ -6139,5 +6139,293 @@
   });
 })();
 </script>
+<script id="ew-tune-cbar-logo-music-panel">
+(function () {
+  const UNIT_PROFILES = {
+    temp: {
+      unit: "°C",
+      min: -20,
+      max: 45,
+      ticks: ["-20°C", "-5°C", "10°C", "25°C", "45°C"],
+      stops: [
+        [0.00, [37, 99, 235]],
+        [0.25, [14, 165, 233]],
+        [0.50, [34, 197, 94]],
+        [0.75, [245, 158, 11]],
+        [1.00, [220, 38, 38]]
+      ]
+    },
+    pressure: {
+      unit: "hPa",
+      min: 960,
+      max: 1040,
+      ticks: ["960", "980", "1000", "1020", "1040 hPa"],
+      stops: [
+        [0.00, [124, 58, 237]],
+        [0.33, [37, 99, 235]],
+        [0.66, [16, 185, 129]],
+        [1.00, [239, 68, 68]]
+      ]
+    },
+    humidity: {
+      unit: "%",
+      min: 0,
+      max: 100,
+      ticks: ["0%", "25%", "50%", "75%", "100%"],
+      stops: [
+        [0.00, [217, 119, 6]],
+        [0.35, [234, 179, 8]],
+        [0.65, [34, 197, 94]],
+        [1.00, [29, 78, 216]]
+      ]
+    },
+    precip: {
+      unit: "mm",
+      min: 0,
+      max: 50,
+      ticks: ["0", "10", "25", "40", "50 mm"],
+      stops: [
+        [0.00, [203, 213, 225]],
+        [0.25, [56, 189, 248]],
+        [0.55, [37, 99, 235]],
+        [0.80, [139, 92, 246]],
+        [1.00, [190, 24, 93]]
+      ]
+    },
+    wind: {
+      unit: "m/s",
+      min: 0,
+      max: 35,
+      ticks: ["0", "8", "16", "25", "35 m/s"],
+      stops: [
+        [0.00, [34, 197, 94]],
+        [0.35, [234, 179, 8]],
+        [0.70, [249, 115, 22]],
+        [1.00, [185, 28, 28]]
+      ]
+    },
+    cape: {
+      unit: "J/kg",
+      min: 0,
+      max: 3000,
+      ticks: ["0", "750", "1500", "2250", "3000 J/kg"],
+      stops: [
+        [0.00, [30, 64, 175]],
+        [0.35, [6, 182, 212]],
+        [0.70, [250, 204, 21]],
+        [1.00, [220, 38, 38]]
+      ]
+    }
+  };
+
+  function resolveUnitProfile(labelText) {
+    const raw = (labelText || "").trim();
+    const unitBracketMatch = raw.match(/\[([^\]]+)\]\s*$/);
+    const unitToken = unitBracketMatch ? unitBracketMatch[1].toLowerCase() : raw.toLowerCase();
+
+    if (unitToken.includes("hpa") || (raw.toLowerCase().includes("pressure") && !unitToken.includes("°c"))) {
+      return UNIT_PROFILES.pressure;
+    }
+    if (unitToken.includes("mm") || unitToken.includes("cm")) return UNIT_PROFILES.precip;
+    if (unitToken.includes("m/s") || unitToken.includes("kt")) return UNIT_PROFILES.wind;
+    if (unitToken.includes("j/kg")) return UNIT_PROFILES.cape;
+    if (unitToken.includes("%")) return UNIT_PROFILES.humidity;
+    return UNIT_PROFILES.temp;
+  }
+
+  function sampleStopColor(stops, ratio) {
+    const r = Math.max(0, Math.min(1, ratio));
+    for (let i = 0; i < stops.length - 1; i++) {
+      const [p0, c0] = stops[i];
+      const [p1, c1] = stops[i + 1];
+      if (r >= p0 && r <= p1) {
+        const t = p1 === p0 ? 0 : (r - p0) / (p1 - p0);
+        return [
+          Math.round(c0[0] + (c1[0] - c0[0]) * t),
+          Math.round(c0[1] + (c1[1] - c0[1]) * t),
+          Math.round(c0[2] + (c1[2] - c0[2]) * t)
+        ];
+      }
+    }
+    return stops[stops.length - 1][1];
+  }
+
+  function getActiveLabel() {
+    const active = document.querySelector(".var-item.active, .active[data-var], [aria-selected='true']");
+    if (active && active.textContent && active.textContent.trim()) return active.textContent.trim();
+    const sel = document.querySelector("select");
+    if (sel && sel.options && sel.selectedIndex >= 0) return sel.options[sel.selectedIndex].text.trim();
+    return "temperature 2m [°C]";
+  }
+
+  function getCoordString() {
+    const walker = document.createTreeWalker(document.body || document.documentElement, NodeFilter.SHOW_TEXT);
+    let n;
+    while ((n = walker.nextNode())) {
+      const t = (n.nodeValue || "").trim();
+      const m = t.match(/(-?\d{1,2}\.\d{3,6})°([NS])\s*,\s*(-?\d{1,3}\.\d{3,6})°([EW])/i);
+      if (m) {
+        return `${Math.abs(parseFloat(m[1])).toFixed(4)}°${m[2].toUpperCase()}, ${Math.abs(parseFloat(m[3])).toFixed(4)}°${m[4].toUpperCase()}`;
+      }
+    }
+    return "41.4331°N, 31.2231°E";
+  }
+
+  function syncRightPanelReading(label, numVal, mode, rgbCss) {
+    const rightPanel = Array.from(document.querySelectorAll("div, section, aside")).find((el) => {
+      if (!el || el.id === "map" || (el.closest && el.closest("#map"))) return false;
+      const r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+      const u = (el.innerText || "").toUpperCase();
+      return r && r.left > window.innerWidth * 0.6 && (u.includes("KONUM PANELİ") || u.includes("KOORDİNAT"));
+    });
+    if (!rightPanel) return;
+
+    let readBox = rightPanel.querySelector("#ew-right-var-band-readout");
+    if (!readBox) {
+      readBox = document.createElement("div");
+      readBox.id = "ew-right-var-band-readout";
+      readBox.style.cssText =
+        "margin-top:8px;padding:8px 10px;border-radius:8px;background:rgba(15,23,42,0.72);border:1px solid rgba(148,163,184,0.25);font-size:11px;line-height:1.4;";
+      rightPanel.appendChild(readBox);
+    }
+
+    const hasNum = numVal !== null && numVal !== undefined && numVal !== "" && Number.isFinite(Number(numVal));
+    const tag = mode === "live" ? "ECMWF CANLI" : mode === "approx" ? "YAKLAŞIK" : "";
+
+    if (!hasNum || !tag) {
+      readBox.style.color = "#e2e8f0";
+      readBox.style.borderLeftColor = "rgba(148,163,184,0.45)";
+      readBox.style.borderLeftWidth = "3px";
+      readBox.textContent = `${label}: —`;
+      return;
+    }
+
+    const prof = resolveUnitProfile(label);
+    const valStr = `${Number(numVal).toFixed(1).replace(/\.0$/, "")} ${prof.unit}`;
+    readBox.style.color = rgbCss || "#f8fafc";
+    readBox.style.borderLeftColor = rgbCss || "#38bdf8";
+    readBox.style.borderLeftWidth = "4px";
+    readBox.textContent = `${label}: ${valStr} · ${tag}`;
+  }
+
+  function renderColorbarAndPanel(numVal, mode) {
+    const label = getActiveLabel();
+    const prof = resolveUnitProfile(label);
+    const grad = prof.stops.map(([pos, [r, g, b]]) => `rgb(${r},${g},${b}) ${Math.round(pos * 100)}%`).join(", ");
+    const coordText = getCoordString();
+
+    const hasNum = numVal !== null && numVal !== undefined && numVal !== "" && Number.isFinite(Number(numVal));
+    const tag = mode === "live" ? "ECMWF CANLI" : mode === "approx" ? "YAKLAŞIK" : "";
+    let colorCss = "#e2e8f0";
+
+    if (hasNum && tag) {
+      const ratio = (Number(numVal) - prof.min) / (prof.max - prof.min || 1);
+      const [r, g, b] = sampleStopColor(prof.stops, ratio);
+      colorCss = `rgb(${r}, ${g}, ${b})`;
+    }
+
+    const displayVal = hasNum && tag
+      ? `${label}: ${Number(numVal).toFixed(1).replace(/\.0$/, "")} ${prof.unit} · ${tag}`
+      : `${label}: —`;
+
+    let bar = document.getElementById("ew-main-bottom-cbar");
+    if (!bar) {
+      bar = document.createElement("div");
+      bar.id = "ew-main-bottom-cbar";
+      document.body.appendChild(bar);
+    }
+
+    bar.style.cssText =
+      "position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:1090;min-width:450px;max-width:calc(100vw - 420px);padding:8px 12px;border-radius:12px;background:rgba(15,23,42,0.94);color:#f8fafc;border:1px solid rgba(148,163,184,0.35);box-shadow:0 8px 24px rgba(0,0,0,0.4);font-size:11px;display:flex;flex-direction:column;gap:6px;overflow:visible;";
+
+    bar.innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:14px;overflow:visible;">
+        <span id="ew-cbar-coord-full" style="font-weight:700;color:#93c5fd;white-space:nowrap;overflow:visible;text-overflow:clip;flex-shrink:0;">${coordText}</span>
+        <span id="ew-cbar-var-title" style="font-weight:700;color:${colorCss};white-space:nowrap;overflow:visible;text-overflow:clip;">${displayVal}</span>
+      </div>
+      <div style="height:11px;border-radius:6px;background:linear-gradient(90deg, ${grad});"></div>
+      <div id="ew-cbar-ticks" style="display:flex;justify-content:space-between;gap:6px;font-size:10px;color:#cbd5e1;white-space:nowrap;overflow:visible;">
+        ${prof.ticks.map((tk) => `<span>${tk}</span>`).join("")}
+      </div>
+    `;
+
+    syncRightPanelReading(label, hasNum && tag ? numVal : null, tag ? mode : null, colorCss);
+  }
+
+  window.ewApplyBandColorReading = function (rawVal, mode) {
+    renderColorbarAndPanel(rawVal, mode);
+  };
+
+  function placeLogoAndMusic() {
+    let bar = document.getElementById("ew-top-brand-bar");
+    if (!bar) {
+      bar = document.createElement("div");
+      bar.id = "ew-top-brand-bar";
+      document.body.appendChild(bar);
+    }
+
+    let audioEl = document.getElementById("ew-bg-audio");
+    if (!audioEl) {
+      audioEl = document.createElement("audio");
+      audioEl.id = "ew-bg-audio";
+      audioEl.loop = true;
+      audioEl.preload = "metadata";
+      const mp3Btn = document.getElementById("ew-mp3-toggle-btn");
+      const mp3Title = mp3Btn ? mp3Btn.getAttribute("title") : "";
+      if (mp3Title) audioEl.src = encodeURI(mp3Title);
+      document.body.appendChild(audioEl);
+    }
+
+    if (!bar.querySelector("#ew-brand-title")) {
+      const existingTitle = audioEl && audioEl.src ? decodeURIComponent(audioEl.src.split("/").pop() || "Atmospheric Forecasts") : "Atmospheric Forecasts";
+      bar.innerHTML = `
+        <span id="ew-brand-title" style="display:inline-flex;align-items:center;gap:6px;padding:6px 11px;border-radius:8px;background:rgba(15,23,42,0.95);color:#f8fafc;border:1px solid rgba(148,163,184,0.38);font-size:12px;font-weight:700;box-shadow:0 4px 12px rgba(0,0,0,0.32);">
+          Eken Weather
+        </span>
+        <button id="ew-mp3-toggle-btn" type="button" title="${existingTitle}" style="display:inline-flex;align-items:center;gap:6px;padding:6px 11px;border-radius:8px;background:rgba(30,41,59,0.95);color:#e2e8f0;border:1px solid rgba(148,163,184,0.38);font-size:11px;font-weight:600;cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,0.3);">
+          <span id="ew-mp3-icon">▶</span>
+          <span id="ew-mp3-label">Atmospheric Forecasts</span>
+        </button>
+      `;
+
+      const btn = bar.querySelector("#ew-mp3-toggle-btn");
+      const icon = bar.querySelector("#ew-mp3-icon");
+      btn.addEventListener("click", () => {
+        if (!audioEl.src) {
+          const fallback = Array.from(document.querySelectorAll("audio")).find((a) => a !== audioEl && a.src);
+          if (fallback) audioEl.src = fallback.src;
+        }
+        if (audioEl.paused) {
+          audioEl.play().then(() => { icon.textContent = "❚❚"; }).catch(() => {});
+        } else {
+          audioEl.pause();
+          icon.textContent = "▶";
+        }
+      });
+    }
+
+    bar.style.cssText =
+      "position:fixed;top:12px;left:316px;z-index:1100;display:flex;align-items:center;gap:8px;visibility:visible;opacity:1;";
+  }
+
+  function runSync() {
+    placeLogoAndMusic();
+    renderColorbarAndPanel(null, null);
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", runSync);
+  } else {
+    runSync();
+  }
+  setTimeout(runSync, 200);
+  setTimeout(runSync, 750);
+  document.addEventListener("click", () => setTimeout(() => renderColorbarAndPanel(null, null), 60));
+  document.addEventListener("mousemove", () => {
+    const cEl = document.getElementById("ew-cbar-coord-full");
+    if (cEl) cEl.textContent = getCoordString();
+  });
+})();
+</script>
 </body>
 </html>
