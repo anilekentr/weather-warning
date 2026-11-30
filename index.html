@@ -5104,10 +5104,12 @@
 
 
 
+
 <script id="ew-var-status-sync">
 (function () {
-  const UNIT_RE = /(°C|%|mm|cm|hPa|m\/s|°|J\/kg)/i;
-  const NUM_UNIT_RE = /(-?\d+(?:[.,]\d+)?)\s*(°C|%|mm|cm|hPa|m\/s|°|J\/kg)/gi;
+  const UNIT_RE = /(°C|%|mm|cm|hPa|m\/s|°|J\/kg|W\/m²|W\/m2)/i;
+  const NUM_UNIT_RE = /(-?\d+(?:[.,]\d+)?)\s*(°C|%|mm|cm|hPa|m\/s|°|J\/kg|W\/m²|W\/m2)/gi;
+  let bypassScrub = false;
 
   function formatStatusSuffix(mode) {
     if (mode === "live") return "ECMWF CANLI";
@@ -5115,16 +5117,39 @@
     return "";
   }
 
-  function scrubElementValuesToDash() {
-    const walker = document.createTreeWalker(document.body || document.documentElement, NodeFilter.SHOW_TEXT);
-    let node;
-    while ((node = walker.nextNode())) {
+  function isProtectedNode(el) {
+    if (!el) return true;
+    if (el.closest && el.closest("#cbar, .cbar, #colorbar, .colorbar, #ew-cbar, .leaflet-popup")) return true;
+    const id = (el.id || "").toLowerCase();
+    if (
+      id.includes("cbar") ||
+      id.includes("coord") ||
+      id.includes("ulke") ||
+      id === "ew-il" ||
+      id.includes("sehir") ||
+      id.includes("ilce") ||
+      id.includes("mah") ||
+      id.includes("semt")
+    ) {
+      return true;
+    }
+    return false;
+  }
+
+  function scrubAllVariablesToDash() {
+    if (bypassScrub) return;
+    const root = document.body || document.documentElement;
+    if (!root) return;
+
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const nodes = [];
+    let n;
+    while ((n = walker.nextNode())) nodes.push(n);
+
+    for (const node of nodes) {
       const parent = node.parentElement;
-      if (!parent || parent.closest("#cbar, .cbar, #colorbar, .colorbar, #ew-cbar, .leaflet-popup")) continue;
-      const pid = (parent.id || "").toLowerCase();
-      if (pid.includes("cbar") || pid.includes("ulke") || pid.includes("il") || pid.includes("ilce") || pid.includes("mah") || pid.includes("coord")) {
-        continue;
-      }
+      if (!parent || isProtectedNode(parent)) continue;
+      if (parent.closest && parent.closest("[data-ew-populated='1']")) continue;
 
       const raw = node.nodeValue || "";
       const trim = raw.trim();
@@ -5141,18 +5166,20 @@
         }
       }
 
-      if (/^-?\d+(?:[.,]\d+)?\s*(°C|%|mm|cm|hPa|m\/s|°|J\/kg)$/i.test(trim)) {
+      if (/^-?\d+(?:[.,]\d+)?\s*(°C|%|mm|cm|hPa|m\/s|°|J\/kg|W\/m²|W\/m2)$/i.test(trim)) {
         node.nodeValue = raw.replace(trim, "—");
         continue;
       }
 
-      if (/^-?\d+(?:[.,]\d+)?$/.test(trim) && parent.closest(".var-item, .var-row, .variables-panel, #vars-list, #variables, aside")) {
+      if (/^-?\d+(?:[.,]\d+)?$/.test(trim) && parent.closest(".var-item, .var-row, .variables-panel, #vars-list, #variables, aside, [class*='var'], [class*='param']")) {
         node.nodeValue = raw.replace(trim, "—");
       }
     }
 
     document.querySelectorAll(".ew-src-badge").forEach((b) => {
-      b.textContent = "";
+      if (!b.closest || !b.closest("[data-ew-populated='1']")) {
+        b.textContent = "";
+      }
     });
   }
 
@@ -5164,26 +5191,49 @@
 
     const validMode = mode === "live" || mode === "approx";
     const num = Number(rawVal);
-    if (!validMode || rawVal === null || rawVal === undefined || rawVal === "" || !Number.isFinite(num)) {
-      el.textContent = "—";
-      return;
+    bypassScrub = true;
+    try {
+      if (!validMode || rawVal === null || rawVal === undefined || rawVal === "" || !Number.isFinite(num)) {
+        el.removeAttribute("data-ew-populated");
+        el.textContent = "—";
+        return;
+      }
+      const numStr = num.toFixed(1).replace(/\.0$/, "");
+      const valStr = unit ? `${numStr} ${unit}` : numStr;
+      const suffix = formatStatusSuffix(mode);
+      el.setAttribute("data-ew-populated", "1");
+      el.textContent = suffix ? `${valStr} ${suffix}` : valStr;
+    } finally {
+      bypassScrub = false;
     }
-
-    const numStr = num.toFixed(1).replace(/\.0$/, "");
-    const valStr = unit ? `${numStr} ${unit}` : numStr;
-    const suffix = formatStatusSuffix(mode);
-    el.textContent = suffix ? `${valStr} ${suffix}` : valStr;
   };
 
-  window.ewResetAllVariables = scrubElementValuesToDash;
+  window.ewResetAllVariables = function () {
+    document.querySelectorAll("[data-ew-populated='1']").forEach((el) => {
+      el.removeAttribute("data-ew-populated");
+    });
+    scrubAllVariablesToDash();
+  };
 
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", scrubElementValuesToDash);
+    document.addEventListener("DOMContentLoaded", scrubAllVariablesToDash);
   } else {
-    scrubElementValuesToDash();
+    scrubAllVariablesToDash();
   }
-  setTimeout(scrubElementValuesToDash, 250);
-  setTimeout(scrubElementValuesToDash, 800);
+
+  const obs = new MutationObserver(() => {
+    if (!bypassScrub) scrubAllVariablesToDash();
+  });
+
+  function startObserver() {
+    if (document.body) {
+      obs.observe(document.body, { childList: true, subtree: true, characterData: true });
+      scrubAllVariablesToDash();
+    }
+  }
+
+  if (document.body) startObserver();
+  else document.addEventListener("DOMContentLoaded", startObserver);
 })();
 </script>
 </body>
