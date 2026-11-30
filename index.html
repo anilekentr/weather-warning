@@ -16029,15 +16029,13 @@ body #ew-exact-cbar-box:not(.ew-no-data) #ew-bc-grad {
 </script>
 <!-- EW_BC_CHILDLIST_FIX_END -->
 
-
-
-<!-- EW_SELECT_CBAR_START -->
+<!-- EW_CLEAN_DOM_SYNC_START -->
 <script>
 (function () {
-  if (window.__ewSelectCbar) return;
-  window.__ewSelectCbar = true;
+  if (window.__ewCleanDomSync) return;
+  window.__ewCleanDomSync = true;
 
-  const SPECS = [
+  const PROFILES = [
     { re: /kar ya[ğg][ıi][şs][ıi]|\bsf\b|snowfall/i, param: "snowfall", defUnit: "cm", min: 0, max: 25,
       grad: "linear-gradient(90deg, #07192f 0%, #0369a1 25%, #0ea5e9 50%, #7dd3fc 75%, #ffffff 100%)",
       stops: [[0,[7,25,47]],[0.25,[3,105,161]],[0.5,[14,165,233]],[0.75,[125,211,252]],[1,[255,255,255]]] },
@@ -16096,7 +16094,7 @@ body #ew-exact-cbar-box:not(.ew-no-data) #ew-bc-grad {
       stops: [[0,[30,27,75]],[0.2,[37,99,235]],[0.4,[6,182,212]],[0.58,[34,197,94]],[0.78,[234,179,8]],[1,[220,38,38]]] }
   ];
 
-  const cur = {
+  const st = {
     name: null,
     unit: null,
     param: null,
@@ -16111,53 +16109,72 @@ body #ew-exact-cbar-box:not(.ew-no-data) #ew-bc-grad {
     busy: false
   };
 
-  function buildSelection(name, unit) {
+  function makeProfile(name, unit) {
     const cleanName = (name || "").replace(/\s+/g, " ").trim();
     const cleanUnit = (unit || "").replace(/\s+/g, " ").trim();
     if (!cleanName || cleanName.length > 90) return null;
-    if (/^(Sıcaklık|Yağış & Kar|Rüzgar|Basınç & Nem|Bulut & Konveksiyon|Radyasyon|Toprak Katmanları|Basınç Seviyeleri \(hPa\)|ECMWF DEĞİŞKENLER|Türkçe veya kod ara)$/i.test(cleanName)) {
-      return null;
-    }
-    for (const sp of SPECS) {
-      if (sp.re.test(cleanName)) {
+    for (const pr of PROFILES) {
+      if (pr.re.test(cleanName)) {
         return {
           name: cleanName,
-          unit: (cleanUnit && !/^(Birim|—|-)$/i.test(cleanUnit)) ? cleanUnit : sp.defUnit,
-          param: sp.param,
-          min: sp.min,
-          max: sp.max,
-          grad: sp.grad,
-          stops: sp.stops
+          unit: cleanUnit || pr.defUnit,
+          param: pr.param,
+          min: pr.min,
+          max: pr.max,
+          grad: pr.grad,
+          stops: pr.stops
         };
       }
     }
     return null;
   }
 
-  function findRowWithUnit(target) {
-    const panel = document.getElementById("ew-ecmwf-panel");
-    if (!panel || !target || !panel.contains(target)) return null;
-
-    let node = target;
-    for (let depth = 0; depth < 6 && node && node !== panel; depth++) {
-      const unitNode = node.querySelector && node.querySelector(".ew-ep-unit");
-      if (unitNode) {
-        const unitText = (unitNode.textContent || "").trim();
-        const leafTexts = Array.from(node.querySelectorAll("*"))
-          .filter(el => el !== unitNode && !unitNode.contains(el) && el.children.length === 0)
-          .map(el => (el.textContent || "").replace(/\s+/g, " ").trim())
-          .filter(Boolean);
-        if (leafTexts.length > 0) {
-          const picked = buildSelection(leafTexts[0], unitText);
-          if (picked) return picked;
-        }
+  function profileFromElement(el) {
+    if (!el) return null;
+    const row = el.closest ? (el.closest(".ew-ep-item, button, li, [role='button']") || el.parentElement || el) : el;
+    const unitEl = row.querySelector ? row.querySelector(".ew-ep-unit") : null;
+    if (unitEl) {
+      const unitTxt = (unitEl.textContent || "").trim();
+      const nonUnitLeaves = Array.from(row.querySelectorAll("*")).filter(n =>
+        n !== unitEl && !unitEl.contains(n) && n.children.length === 0 && (n.textContent || "").trim()
+      );
+      if (nonUnitLeaves.length > 0) {
+        return makeProfile(nonUnitLeaves[0].textContent, unitTxt);
       }
-      node = node.parentElement;
+    }
+    const leaves = row.querySelectorAll ? Array.from(row.querySelectorAll("*")).filter(n => n.children.length === 0 && (n.textContent || "").trim()) : [];
+    if (leaves.length >= 2) {
+      return makeProfile(leaves[0].textContent, leaves[1].textContent);
     }
     return null;
   }
 
-  function colorForVal(stops, ratio) {
+  function profileFromConfirmedBadge() {
+    const panel = document.getElementById("ew-ecmwf-panel");
+    if (!panel) return null;
+    const leaves = Array.from(panel.querySelectorAll("*")).filter(n => n.children.length === 0);
+    const badge = leaves.find(n => /^Teyitli ECMWF\s*\(/i.test((n.textContent || "").trim()));
+    if (!badge) return null;
+    const m = badge.textContent.match(/Teyitli ECMWF\s*\(([^)]+)\)/i);
+    if (!m) return null;
+    const code = m[1].trim();
+    const matched = PROFILES.find(pr => pr.param === code);
+    if (!matched) return null;
+
+    // Sol listede .ew-ep-unit yanindaki ad varsa onu koru
+    for (const uEl of panel.querySelectorAll(".ew-ep-unit")) {
+      const parent = uEl.parentElement;
+      if (!parent) continue;
+      const firstLeaf = Array.from(parent.querySelectorAll("*")).find(n => n !== uEl && n.children.length === 0 && (n.textContent || "").trim());
+      if (firstLeaf) {
+        const candidate = makeProfile(firstLeaf.textContent, uEl.textContent);
+        if (candidate && candidate.param === code) return candidate;
+      }
+    }
+    return makeProfile(code, matched.defUnit);
+  }
+
+  function interpColor(stops, ratio) {
     const r = Math.max(0, Math.min(1, ratio));
     const list = Array.isArray(stops) && stops.length >= 2 ? stops : [[0,[37,99,235]],[0.5,[6,182,212]],[1,[239,68,68]]];
     for (let i = 0; i < list.length - 1; i++) {
@@ -16183,7 +16200,7 @@ body #ew-exact-cbar-box:not(.ew-no-data) #ew-bc-grad {
     return v.toFixed(2);
   }
 
-  function readCoords() {
+  function readMetaCoords() {
     const meta = document.getElementById("ew-bc-meta");
     const txt = (meta && meta.textContent) || document.body.innerText || "";
     const m = txt.match(/(-?\d+(?:\.\d+)?)\s*°\s*[NSns]\s*,\s*(-?\d+(?:\.\d+)?)\s*°\s*[EWew]/);
@@ -16191,43 +16208,44 @@ body #ew-exact-cbar-box:not(.ew-no-data) #ew-bc-grad {
       const a = parseFloat(m[1]);
       const b = parseFloat(m[2]);
       if (Number.isFinite(a) && Number.isFinite(b)) {
-        cur.lat = a;
-        cur.lon = b;
+        st.lat = a;
+        st.lon = b;
       }
     }
   }
 
-  function renderCbar() {
-    if (!cur.name || cur.busy) return;
+  function applyCbarState() {
+    if (!st.name || st.busy) return;
     const box = document.getElementById("ew-exact-cbar-box");
     if (!box) return;
 
-    cur.busy = true;
+    st.busy = true;
     try {
       const varEl = document.getElementById("ew-bc-var");
-      const wantVar = `${cur.name} · Birim: ${cur.unit}`;
+      const wantVar = `${st.name} · Birim: ${st.unit}`;
       if (varEl && varEl.textContent !== wantVar) varEl.textContent = wantVar;
 
       const valEl = document.getElementById("ew-bc-val");
-      const wantVal = `${fmtVal(cur.val)} ${cur.unit}`;
+      const wantVal = `${fmtVal(st.val)} ${st.unit}`;
       if (valEl && valEl.textContent !== wantVal) valEl.textContent = wantVal;
 
       const gradEl = document.getElementById("ew-bc-grad");
-      if (gradEl && cur.grad) {
-        gradEl.style.setProperty("background", cur.grad, "important");
+      if (gradEl && st.grad) {
+        gradEl.style.setProperty("background", st.grad, "important");
       }
 
-      const ratio = (typeof cur.val === "number" && Number.isFinite(cur.val) && cur.max > cur.min)
-        ? (cur.val - cur.min) / (cur.max - cur.min)
+      const ratio = (typeof st.val === "number" && Number.isFinite(st.val) && st.max > st.min)
+        ? (st.val - st.min) / (st.max - st.min)
         : 0;
-      if (valEl) valEl.style.setProperty("color", colorForVal(cur.stops, ratio), "important");
+      const col = interpColor(st.stops, ratio);
+      if (valEl) valEl.style.setProperty("color", col, "important");
 
       const ticksBox = document.getElementById("ew-bc-ticks");
       const tickSpans = ticksBox ? Array.from(ticksBox.querySelectorAll("span")) : [];
       const labels = [0, 0.25, 0.5, 0.75, 1].map((k, idx) => {
-        const raw = cur.min + (cur.max - cur.min) * k;
-        const t = fmtTick(raw);
-        return (idx === 0 || idx === 4) ? `${t} ${cur.unit}` : t;
+        const raw = st.min + (st.max - st.min) * k;
+        const txt = fmtTick(raw);
+        return (idx === 0 || idx === 4) ? `${txt} ${st.unit}` : txt;
       });
       if (tickSpans.length >= 5) {
         tickSpans.slice(0, 5).forEach((sp, i) => {
@@ -16235,83 +16253,250 @@ body #ew-exact-cbar-box:not(.ew-no-data) #ew-bc-grad {
         });
       }
     } finally {
-      cur.busy = false;
+      st.busy = false;
     }
   }
 
-  async function fetchLive(force) {
-    if (!cur.param) return;
-    readCoords();
-    const sig = `${cur.param}|${cur.lat.toFixed(4)}|${cur.lon.toFixed(4)}`;
-    if (!force && sig === cur.sig && typeof cur.val === "number") {
-      renderCbar();
+  async function fetchCurrentVal(force) {
+    if (!st.param) return;
+    readMetaCoords();
+    const key = `${st.param}|${st.lat.toFixed(4)}|${st.lon.toFixed(4)}`;
+    if (!force && key === st.sig && typeof st.val === "number") {
+      applyCbarState();
       return;
     }
-    cur.sig = sig;
+    st.sig = key;
 
-    const urls = [
-      `https://api.open-meteo.com/v1/ecmwf?latitude=${encodeURIComponent(cur.lat)}&longitude=${encodeURIComponent(cur.lon)}&hourly=${encodeURIComponent(cur.param)}&timezone=auto&forecast_days=2`,
-      `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(cur.lat)}&longitude=${encodeURIComponent(cur.lon)}&hourly=${encodeURIComponent(cur.param)}&timezone=auto&forecast_days=2`
+    const endpoints = [
+      `https://api.open-meteo.com/v1/ecmwf?latitude=${encodeURIComponent(st.lat)}&longitude=${encodeURIComponent(st.lon)}&hourly=${encodeURIComponent(st.param)}&timezone=auto&forecast_days=2`,
+      `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(st.lat)}&longitude=${encodeURIComponent(st.lon)}&hourly=${encodeURIComponent(st.param)}&timezone=auto&forecast_days=2`
     ];
 
-    for (const url of urls) {
+    for (const url of endpoints) {
       try {
-        const r = await fetch(url);
-        if (!r.ok) continue;
-        const j = await r.json();
-        const hourly = j && j.hourly;
-        const arr = hourly && hourly[cur.param];
+        const res = await fetch(url);
+        if (!res.ok) continue;
+        const data = await res.json();
+        const hourly = data && data.hourly;
+        const arr = hourly && hourly[st.param];
         const times = (hourly && hourly.time) || [];
         if (Array.isArray(arr) && arr.length > 0) {
-          const prefix = new Date().toISOString().slice(0, 13);
-          let idx = times.findIndex(t => typeof t === "string" && t.startsWith(prefix));
+          const hourPrefix = new Date().toISOString().slice(0, 13);
+          let idx = times.findIndex(t => typeof t === "string" && t.startsWith(hourPrefix));
           if (idx < 0) idx = 0;
           const v = Number(arr[idx]);
           if (Number.isFinite(v)) {
-            cur.val = v;
-            renderCbar();
+            st.val = v;
+            applyCbarState();
             return;
           }
         }
       } catch (_) {}
     }
-    renderCbar();
+    applyCbarState();
   }
 
-  function applySelection(sel) {
-    if (!sel) return;
-    const changed = sel.name !== cur.name || sel.unit !== cur.unit || sel.param !== cur.param;
-    cur.name = sel.name;
-    cur.unit = sel.unit;
-    cur.param = sel.param;
-    cur.min = sel.min;
-    cur.max = sel.max;
-    cur.grad = sel.grad;
-    cur.stops = sel.stops;
+  function activateProfile(pr) {
+    if (!pr) return;
+    const changed = pr.name !== st.name || pr.unit !== st.unit || pr.param !== st.param;
+    st.name = pr.name;
+    st.unit = pr.unit;
+    st.param = pr.param;
+    st.min = pr.min;
+    st.max = pr.max;
+    st.grad = pr.grad;
+    st.stops = pr.stops;
     if (changed) {
-      cur.val = null;
-      cur.sig = "";
+      st.val = null;
+      st.sig = "";
     }
-    renderCbar();
-    fetchLive(true);
+    applyCbarState();
+    fetchCurrentVal(true);
   }
 
   document.addEventListener("click", function (ev) {
-    const sel = findRowWithUnit(ev.target);
-    if (!sel) return;
-    applySelection(sel);
-    setTimeout(() => applySelection(sel), 60);
-    setTimeout(() => applySelection(sel), 180);
+    const panel = document.getElementById("ew-ecmwf-panel");
+    if (!panel || !panel.contains(ev.target)) return;
+    const pr = profileFromElement(ev.target);
+    if (pr) {
+      activateProfile(pr);
+      setTimeout(() => {
+        const confirmed = profileFromConfirmedBadge() || pr;
+        activateProfile(confirmed);
+      }, 120);
+    }
   }, true);
 
   setInterval(() => {
-    if (cur.name) renderCbar();
+    const badgePr = profileFromConfirmedBadge();
+    if (badgePr && (badgePr.name !== st.name || badgePr.unit !== st.unit || badgePr.param !== st.param)) {
+      activateProfile(badgePr);
+    }
+    applyCbarState();
   }, 150);
 
-  setInterval(() => fetchLive(false), 5000);
+  setInterval(() => fetchCurrentVal(false), 5000);
 })();
 </script>
-<!-- EW_SELECT_CBAR_END -->
+<!-- EW_CLEAN_DOM_SYNC_END -->
+
+<!-- EW_FREEZE_FREE_SYNC_START -->
+<script>
+(function () {
+  if (window.__ewFreezeFreeSync) return;
+  window.__ewFreezeFreeSync = true;
+
+  const SPECS = [
+    { re: /kar ya[ğg][ıi][şs][ıi]|\bsf\b|snowfall/i, param: "snowfall", defUnit: "cm", min: 0, max: 25,
+      grad: "linear-gradient(90deg, #07192f 0%, #0369a1 25%, #0ea5e9 50%, #7dd3fc 75%, #ffffff 100%)",
+      stops: [[0,[7,25,47]],[0.25,[3,105,161]],[0.5,[14,165,233]],[0.75,[125,211,252]],[1,[255,255,255]]] },
+    { re: /kar derinli[ğg]i|\bsd\b|snow_depth/i, param: "snow_depth", defUnit: "m", min: 0, max: 2,
+      grad: "linear-gradient(90deg, #07192f 0%, #0284c7 35%, #38bdf8 70%, #e0f2fe 100%)",
+      stops: [[0,[7,25,47]],[0.35,[2,132,199]],[0.7,[56,189,248]],[1,[224,242,254]]] },
+    { re: /ya[ğg]mur miktar[ıi]|\brain\b/i, param: "rain", defUnit: "mm", min: 0, max: 25,
+      grad: "linear-gradient(90deg, #091526 0%, #0284c7 28%, #06b6d4 55%, #22c55e 80%, #eab308 100%)",
+      stops: [[0,[9,21,38]],[0.28,[2,132,199]],[0.55,[6,182,212]],[0.8,[34,197,94]],[1,[234,179,8]]] },
+    { re: /sa[ğg]anak|showers/i, param: "showers", defUnit: "mm", min: 0, max: 25,
+      grad: "linear-gradient(90deg, #091526 0%, #0284c7 30%, #38bdf8 58%, #a855f7 82%, #ef4444 100%)",
+      stops: [[0,[9,21,38]],[0.3,[2,132,199]],[0.58,[56,189,248]],[0.82,[168,85,247]],[1,[239,68,68]]] },
+    { re: /toplam ya[ğg][ıi][şs]|ya[ğg][ıi][şs]|\btp\b|precipitation/i, param: "precipitation", defUnit: "mm", min: 0, max: 30,
+      grad: "linear-gradient(90deg, #091526 0%, #0284c7 25%, #06b6d4 52%, #22c55e 78%, #f59e0b 92%, #dc2626 100%)",
+      stops: [[0,[9,21,38]],[0.25,[2,132,199]],[0.52,[6,182,212]],[0.78,[34,197,94]],[1,[220,38,38]]] },
+    { re: /buharla[şs]ma|terleme|et0/i, param: "et0_fao_evapotranspiration", defUnit: "mm", min: 0, max: 10,
+      grad: "linear-gradient(90deg, #0f172a 0%, #0284c7 35%, #10b981 70%, #eab308 100%)",
+      stops: [[0,[15,23,42]],[0.35,[2,132,199]],[0.7,[16,185,129]],[1,[234,179,8]]] },
+    { re: /180\s*m.*r[üu]zgar/i, param: "wind_speed_180m", defUnit: "km/s", min: 0, max: 100,
+      grad: "linear-gradient(90deg, #0f172a 0%, #0284c7 25%, #06b6d4 50%, #22c55e 75%, #eab308 90%, #ef4444 100%)",
+      stops: [[0,[15,23,42]],[0.25,[2,132,199]],[0.5,[6,182,212]],[0.75,[34,197,94]],[1,[239,68,68]]] },
+    { re: /120\s*m.*r[üu]zgar/i, param: "wind_speed_120m", defUnit: "km/s", min: 0, max: 100,
+      grad: "linear-gradient(90deg, #0f172a 0%, #0284c7 25%, #06b6d4 50%, #22c55e 75%, #eab308 90%, #ef4444 100%)",
+      stops: [[0,[15,23,42]],[0.25,[2,132,199]],[0.5,[6,182,212]],[0.75,[34,197,94]],[1,[239,68,68]]] },
+    { re: /80\s*m.*r[üu]zgar/i,  param: "wind_speed_80m",  defUnit: "km/s", min: 0, max: 100,
+      grad: "linear-gradient(90deg, #0f172a 0%, #0284c7 25%, #06b6d4 50%, #22c55e 75%, #eab308 90%, #ef4444 100%)",
+      stops: [[0,[15,23,42]],[0.25,[2,132,199]],[0.5,[6,182,212]],[0.75,[34,197,94]],[1,[239,68,68]]] },
+    { re: /hamle|gust/i,           param: "wind_gusts_10m",  defUnit: "km/s", min: 0, max: 120,
+      grad: "linear-gradient(90deg, #0f172a 0%, #0284c7 25%, #06b6d4 50%, #22c55e 75%, #eab308 90%, #ef4444 100%)",
+      stops: [[0,[15,23,42]],[0.25,[2,132,199]],[0.5,[6,182,212]],[0.75,[34,197,94]],[1,[239,68,68]]] },
+    { re: /r[üu]zgar.*y[öo]n|direction/i, param: "wind_direction_10m", defUnit: "°", min: 0, max: 360,
+      grad: "linear-gradient(90deg, #0284c7 0%, #22c55e 33%, #eab308 66%, #ef4444 100%)",
+      stops: [[0,[2,132,199]],[0.33,[34,197,94]],[0.66,[234,179,8]],[1,[239,68,68]]] },
+    { re: /r[üu]zgar|wind/i,       param: "wind_speed_10m",  defUnit: "km/s", min: 0, max: 80,
+      grad: "linear-gradient(90deg, #0f172a 0%, #0284c7 25%, #06b6d4 50%, #22c55e 75%, #eab308 90%, #ef4444 100%)",
+      stops: [[0,[15,23,42]],[0.25,[2,132,199]],[0.5,[6,182,212]],[0.75,[34,197,94]],[1,[239,68,68]]] },
+    { re: /bas[ıi]n[çc]|pressure|hpa/i, param: "surface_pressure", defUnit: "hPa", min: 980, max: 1040,
+      grad: "linear-gradient(90deg, #6d28d9 0%, #2563eb 25%, #06b6d4 50%, #22c55e 75%, #eab308 100%)",
+      stops: [[0,[109,40,217]],[0.25,[37,99,235]],[0.5,[6,182,212]],[0.75,[34,197,94]],[1,[234,179,8]]] },
+    { re: /nem|humidity/i,       param: "relative_humidity_2m", defUnit: "%", min: 0, max: 100,
+      grad: "linear-gradient(90deg, #b45309 0%, #eab308 25%, #22c55e 50%, #06b6d4 75%, #2563eb 100%)",
+      stops: [[0,[180,83,9]],[0.25,[234,179,8]],[0.5,[34,197,94]],[0.75,[6,182,212]],[1,[37,99,235]]] },
+    { re: /bulut|cloud/i,         param: "cloud_cover",     defUnit: "%", min: 0, max: 100,
+      grad: "linear-gradient(90deg, #0f172a 0%, #334155 35%, #64748b 65%, #e2e8f0 100%)",
+      stops: [[0,[15,23,42]],[0.35,[51,65,85]],[0.65,[100,116,139]],[1,[226,232,240]]] },
+    { re: /radyasyon|radiation|solar/i, param: "shortwave_radiation", defUnit: "W/m²", min: 0, max: 1000,
+      grad: "linear-gradient(90deg, #0f172a 0%, #1d4ed8 25%, #eab308 60%, #f97316 82%, #dc2626 100%)",
+      stops: [[0,[15,23,42]],[0.25,[29,78,216]],[0.6,[234,179,8]],[0.82,[249,115,22]],[1,[220,38,38]]] },
+    { re: /toprak|soil/i,         param: "soil_temperature_0_to_7cm", defUnit: "°C", min: -5, max: 40,
+      grad: "linear-gradient(90deg, #1e1b4b 0%, #2563eb 25%, #06b6d4 50%, #22c55e 75%, #eab308 100%)",
+      stops: [[0,[30,27,75]],[0.25,[37,99,235]],[0.5,[6,182,212]],[0.75,[34,197,94]],[1,[234,179,8]]] },
+    { re: /s[ıi]cakl[ıi]k|hissedilen|[çc]iy noktas[ıi]|temperature/i, param: "temperature_2m", defUnit: "°C", min: -10, max: 40,
+      grad: "linear-gradient(90deg, #1e1b4b 0%, #2563eb 20%, #06b6d4 40%, #22c55e 58%, #eab308 78%, #dc2626 100%)",
+      stops: [[0,[30,27,75]],[0.2,[37,99,235]],[0.4,[6,182,212]],[0.58,[34,197,94]],[0.78,[234,179,8]],[1,[220,38,38]]] }
+  ];
+
+  function pickRow(target) {
+    const panel = document.getElementById("ew-ecmwf-panel");
+    if (!panel || !target || !panel.contains(target)) return null;
+    let node = target;
+    for (let i = 0; i < 5 && node && node !== panel; i++) {
+      const uEl = node.querySelector && node.querySelector(".ew-ep-unit");
+      if (uEl) {
+        const unit = (uEl.textContent || "").trim();
+        const nameEl = Array.from(node.querySelectorAll("*")).find(n => n !== uEl && !uEl.contains(n) && n.children.length === 0 && (n.textContent || "").trim());
+        const name = nameEl ? nameEl.textContent.replace(/\s+/g, " ").trim() : "";
+        if (name) {
+          for (const sp of SPECS) {
+            if (sp.re.test(name)) {
+              return { name, unit: unit || sp.defUnit, param: sp.param, min: sp.min, max: sp.max, grad: sp.grad, stops: sp.stops };
+            }
+          }
+        }
+      }
+      node = node.parentElement;
+    }
+    return null;
+  }
+
+  function interp(stops, r) {
+    const t = Math.max(0, Math.min(1, r));
+    for (let i = 0; i < stops.length - 1; i++) {
+      const [p0, c0] = stops[i];
+      const [p1, c1] = stops[i + 1];
+      if (t >= p0 && t <= p1) {
+        const k = p1 === p0 ? 0 : (t - p0) / (p1 - p0);
+        const rgb = c0.map((ch, idx) => Math.round(ch + (c1[idx] - ch) * k));
+        return `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`;
+      }
+    }
+    const last = stops[stops.length - 1][1];
+    return `rgb(${last[0]}, ${last[1]}, ${last[2]})`;
+  }
+
+  function fmtT(n) {
+    return n.toFixed(1).replace(/\.0$/, "");
+  }
+
+  function updateOnce(sel, val) {
+    const varEl = document.getElementById("ew-bc-var");
+    if (varEl) varEl.textContent = `${sel.name} · Birim: ${sel.unit}`;
+
+    const valEl = document.getElementById("ew-bc-val");
+    if (valEl) {
+      valEl.textContent = (typeof val === "number" && Number.isFinite(val)) ? `${val.toFixed(2)} ${sel.unit}` : `0.00 ${sel.unit}`;
+      const ratio = (typeof val === "number" && Number.isFinite(val) && sel.max > sel.min) ? (val - sel.min) / (sel.max - sel.min) : 0;
+      valEl.style.color = interp(sel.stops, ratio);
+    }
+
+    const gradEl = document.getElementById("ew-bc-grad");
+    if (gradEl && sel.grad) gradEl.style.background = sel.grad;
+
+    const ticksBox = document.getElementById("ew-bc-ticks");
+    const spans = ticksBox ? ticksBox.querySelectorAll("span") : null;
+    if (spans && spans.length >= 5) {
+      const arr = [0, 0.25, 0.5, 0.75, 1].map((k, idx) => {
+        const t = fmtT(sel.min + (sel.max - sel.min) * k);
+        return (idx === 0 || idx === 4) ? `${t} ${sel.unit}` : t;
+      });
+      for (let i = 0; i < 5; i++) spans[i].textContent = arr[i];
+    }
+  }
+
+  document.addEventListener("click", function (ev) {
+    const sel = pickRow(ev.target);
+    if (!sel) return;
+    updateOnce(sel, null);
+
+    const metaTxt = (document.getElementById("ew-bc-meta")?.textContent) || "41.0082°N, 28.9784°E";
+    const m = metaTxt.match(/(-?\d+(?:\.\d+)?)\s*°\s*[NSns]\s*,\s*(-?\d+(?:\.\d+)?)\s*°\s*[EWew]/);
+    const lat = m ? parseFloat(m[1]) : 41.0082;
+    const lon = m ? parseFloat(m[2]) : 28.9784;
+
+    fetch(`https://api.open-meteo.com/v1/ecmwf?latitude=${lat}&longitude=${lon}&hourly=${sel.param}&timezone=auto&forecast_days=2`)
+      .then(r => r.ok ? r.json() : null)
+      .then(d => {
+        const arr = d?.hourly?.[sel.param];
+        const times = d?.hourly?.time || [];
+        if (!Array.isArray(arr) || !arr.length) return;
+        const pfx = new Date().toISOString().slice(0, 13);
+        let idx = times.findIndex(t => typeof t === "string" && t.startsWith(pfx));
+        if (idx < 0) idx = 0;
+        const v = Number(arr[idx]);
+        if (Number.isFinite(v)) updateOnce(sel, v);
+      })
+      .catch(() => {});
+  }, true);
+})();
+</script>
+<!-- EW_FREEZE_FREE_SYNC_END -->
 
 </body>
 </html>
