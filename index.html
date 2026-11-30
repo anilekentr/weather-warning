@@ -7019,6 +7019,7 @@
 
 
 
+
 <script id="ew-241b4d8-fix-spots">
 (function(){
   var lastKey = "";
@@ -7093,17 +7094,47 @@
     return {lat: 41.0082, lon: 28.9784};
   }
 
-  async function tryFetchNumber(url, param){
+  function extractFromPayload(data, param){
+    if(!data) return null;
+    if(data.current && data.current[param] !== null && data.current[param] !== undefined && Number.isFinite(Number(data.current[param]))){
+      return Number(data.current[param]);
+    }
+    if(data.hourly && Array.isArray(data.hourly.time) && Array.isArray(data.hourly[param])){
+      var arr = data.hourly[param];
+      var times = data.hourly.time;
+      var nowIso = new Date().toISOString().slice(0, 13);
+      var bestIdx = -1;
+      for(var i = 0; i < times.length; i++){
+        if(typeof times[i] === "string" && times[i].slice(0, 13) >= nowIso && arr[i] !== null && arr[i] !== undefined && Number.isFinite(Number(arr[i]))){
+          bestIdx = i;
+          break;
+        }
+      }
+      if(bestIdx === -1){
+        for(var j = arr.length - 1; j >= 0; j--){
+          if(arr[j] !== null && arr[j] !== undefined && Number.isFinite(Number(arr[j]))){
+            bestIdx = j;
+            break;
+          }
+        }
+      }
+      if(bestIdx !== -1) return Number(arr[bestIdx]);
+    }
+    return null;
+  }
+
+  async function tryFetchValue(baseUrl, lat, lon, param){
+    var url = baseUrl + "?latitude=" + lat.toFixed(4) + "&longitude=" + lon.toFixed(4) +
+      "&current=" + encodeURIComponent(param) +
+      "&hourly=" + encodeURIComponent(param) +
+      "&forecast_days=1&timezone=auto";
     var ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
-    var tm = ctrl ? setTimeout(function(){ ctrl.abort(); }, 2500) : null;
+    var tm = ctrl ? setTimeout(function(){ ctrl.abort(); }, 3000) : null;
     try{
       var res = await fetch(url, ctrl ? {signal: ctrl.signal} : undefined);
       if(!res.ok) return null;
       var data = await res.json();
-      if(data && data.current && Number.isFinite(Number(data.current[param]))){
-        return Number(data.current[param]);
-      }
-      return null;
+      return extractFromPayload(data, param);
     }catch(_){
       return null;
     }finally{
@@ -7111,40 +7142,73 @@
     }
   }
 
-  function scrubApproxAndPaint(){
+  function formatNumberByUnit(val, unit){
+    if(unit === "m" || unit === "°" || unit === "J/kg") return String(Math.round(Number(val)));
+    if(unit === "m³/m³") return Number(val).toFixed(2);
+    return Number(val).toFixed(1).replace(/\.0$/, "");
+  }
+
+  function enforceLiveOnlyDom(){
+    var activeLabel = getActiveLabel();
+    var activeUnit = getUnit(activeLabel);
+    var isVis = activeLabel.toLowerCase().includes("visibility");
+
     var all = document.querySelectorAll("span, div, p, b, strong, small, label");
-    for(var i=0;i<all.length;i++){
+    for(var i = 0; i < all.length; i++){
       var el = all[i];
       if(!el || el.children.length > 0) continue;
       var txt = (el.textContent || "").trim();
       if(!txt) continue;
 
+      var parent = el.parentElement;
+      var siblings = parent ? Array.prototype.filter.call(parent.children, function(c){ return c.children.length === 0; }) : [];
+      var idx = siblings.indexOf(el);
+
+      // Alttaki coklu bolme satirindaki YAKLASIK / Yaklasik / sahte degerleri tamamen sil
+      if(parent && siblings.length >= 4 && idx !== -1 && !txt.includes(":") && /(?:YAKLAŞIK|Yaklaşık)/i.test(txt)){
+        el.textContent = "";
+        continue;
+      }
+
+      // YAKLASIK / Yaklasik gecen tum metinlerden bu etiketi sok
       if(/(?:YAKLAŞIK|Yaklaşık)/i.test(txt)){
-        var parent = el.parentElement;
-        var siblings = parent ? Array.prototype.filter.call(parent.children, function(c){ return c.children.length === 0; }) : [];
-        var idx = siblings.indexOf(el);
-        if(parent && siblings.length >= 4 && idx !== -1 && !txt.includes(":")){
-          el.textContent = "";
-          continue;
-        }
         if(currentReadout){
           if(txt.includes(":")){
-            var head = txt.split(":")[0].trim() || currentReadout.label;
-            el.textContent = head + ": " + currentReadout.displayVal;
+            var h = txt.split(":")[0].trim() || activeLabel;
+            el.textContent = h + ": " + currentReadout.displayVal;
           } else {
             el.textContent = currentReadout.displayVal;
           }
         } else {
-          el.textContent = txt.replace(/\s*[·|-]?\s*(?:YAKLAŞIK|Yaklaşık)/gi, "").replace(/:\s*$/, ": —");
+          var cleaned = txt.replace(/\s*[·|-]?\s*(?:YAKLAŞIK|Yaklaşık)/gi, "").trim();
+          if(isVis) cleaned = cleaned.replace(/[-+]?\d+(?:\.\d+)?\s*°C/g, "— m");
+          el.textContent = cleaned.replace(/:\s*$/, ": —");
         }
+        continue;
       }
 
+      // Visibility seciliyken yanlis bir sekilde °C yazilmissa m'ye cevir veya temizle
+      if(isVis && /°C/i.test(txt) && !txt.includes("temperature")){
+        if(currentReadout && currentReadout.unit === "m"){
+          if(txt.includes(":")){
+            var vh = txt.split(":")[0].trim() || activeLabel;
+            el.textContent = vh + ": " + currentReadout.displayVal;
+          } else {
+            el.textContent = currentReadout.displayVal;
+          }
+        } else {
+          el.textContent = txt.replace(/[-+]?\d+(?:\.\d+)?\s*°C/g, "— m");
+        }
+        continue;
+      }
+
+      // Canli veri gelmisse bos/tire alanlari doldur
       if(currentReadout && (txt.endsWith(": —") || txt.endsWith(": -") || txt === "—" || txt === "-")){
         if(txt === "—" || txt === "-"){
-          el.textContent = currentReadout.label + ": " + currentReadout.displayVal;
+          el.textContent = activeLabel + ": " + currentReadout.displayVal;
         } else {
-          var hHead = txt.split(":")[0].trim() || currentReadout.label;
-          el.textContent = hHead + ": " + currentReadout.displayVal;
+          var head = txt.split(":")[0].trim() || activeLabel;
+          el.textContent = head + ": " + currentReadout.displayVal;
         }
       }
     }
@@ -7157,33 +7221,30 @@
     var unit = getUnit(label);
     var param = paramFor(label);
     var key = c.lat.toFixed(4) + "," + c.lon.toFixed(4) + "|" + label;
+
     if(!force && key === lastKey){
-      scrubApproxAndPaint();
+      enforceLiveOnlyDom();
       return;
     }
+
     inflight = true;
     try{
-      var liveVal = await tryFetchNumber(
-        "https://api.open-meteo.com/v1/ecmwf?latitude=" + c.lat.toFixed(4) + "&longitude=" + c.lon.toFixed(4) + "&current=" + encodeURIComponent(param) + "&timezone=auto",
-        param
-      );
+      var liveVal = await tryFetchValue("https://api.open-meteo.com/v1/ecmwf", c.lat, c.lon, param);
       if(liveVal === null){
-        liveVal = await tryFetchNumber(
-          "https://api.open-meteo.com/v1/forecast?latitude=" + c.lat.toFixed(4) + "&longitude=" + c.lon.toFixed(4) + "&current=" + encodeURIComponent(param) + "&timezone=auto",
-          param
-        );
+        liveVal = await tryFetchValue("https://api.open-meteo.com/v1/forecast", c.lat, c.lon, param);
       }
-      if(liveVal !== null){
-        var num = (unit === "m" || unit === "°" || unit === "J/kg")
-          ? String(Math.round(Number(liveVal)))
-          : Number(liveVal).toFixed(1).replace(/\.0$/, "");
-        lastKey = key;
+      lastKey = key;
+      if(liveVal !== null && Number.isFinite(Number(liveVal))){
+        var numStr = formatNumberByUnit(liveVal, unit);
         currentReadout = {
           label: label,
-          displayVal: num + " " + unit + " · ECMWF Canlı"
+          unit: unit,
+          displayVal: numStr + " " + unit + " · ECMWF Canlı"
         };
+      } else {
+        currentReadout = null;
       }
-      scrubApproxAndPaint();
+      enforceLiveOnlyDom();
     }finally{
       inflight = false;
     }
@@ -7191,12 +7252,14 @@
 
   document.addEventListener("click", function(){
     lastKey = "";
+    currentReadout = null;
+    enforceLiveOnlyDom();
     setTimeout(function(){ refreshLive(true); }, 100);
-    setTimeout(function(){ refreshLive(true); }, 400);
+    setTimeout(function(){ refreshLive(true); }, 450);
   }, true);
 
   refreshLive(true);
-  setInterval(function(){ refreshLive(false); }, 400);
+  setInterval(function(){ refreshLive(false); }, 350);
 })();
 </script>
 </body>
