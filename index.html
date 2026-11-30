@@ -5317,5 +5317,195 @@
   setTimeout(applyLayoutFixes, 900);
 })();
 </script>
+<script id="ew-loc-unit-cbar-fix">
+(function () {
+  const UNIT_SCALES = {
+    temp: {
+      min: -10, max: 40, unit: "°C",
+      stops: [
+        [0.00, [44, 66, 168]],
+        [0.25, [28, 152, 214]],
+        [0.50, [46, 184, 92]],
+        [0.75, [242, 182, 34]],
+        [1.00, [214, 48, 39]]
+      ],
+      ticks: ["-10 °C", "2.5 °C", "15 °C", "27.5 °C", "40 °C"]
+    },
+    humidity: {
+      min: 0, max: 100, unit: "%",
+      stops: [
+        [0.00, [180, 83, 9]],
+        [0.35, [234, 179, 8]],
+        [0.65, [34, 197, 94]],
+        [1.00, [29, 78, 216]]
+      ],
+      ticks: ["0%", "25%", "50%", "75%", "100%"]
+    },
+    pressure: {
+      min: 960, max: 1040, unit: "hPa",
+      stops: [
+        [0.00, [109, 40, 217]],
+        [0.33, [37, 99, 235]],
+        [0.66, [16, 185, 129]],
+        [1.00, [239, 68, 68]]
+      ],
+      ticks: ["960", "980", "1000", "1020", "1040 hPa"]
+    },
+    precip: {
+      min: 0, max: 50, unit: "mm",
+      stops: [
+        [0.00, [226, 232, 240]],
+        [0.25, [56, 189, 248]],
+        [0.55, [37, 99, 235]],
+        [0.80, [124, 58, 237]],
+        [1.00, [190, 24, 93]]
+      ],
+      ticks: ["0", "12.5", "25", "37.5", "50 mm"]
+    },
+    wind: {
+      min: 0, max: 35, unit: "m/s",
+      stops: [
+        [0.00, [34, 197, 94]],
+        [0.35, [234, 179, 8]],
+        [0.70, [249, 115, 22]],
+        [1.00, [185, 28, 28]]
+      ],
+      ticks: ["0", "9", "18", "27", "35 m/s"]
+    },
+    cape: {
+      min: 0, max: 3000, unit: "J/kg",
+      stops: [
+        [0.00, [30, 58, 138]],
+        [0.35, [6, 182, 212]],
+        [0.70, [250, 204, 21]],
+        [1.00, [220, 38, 38]]
+      ],
+      ticks: ["0", "750", "1500", "2250", "3000 J/kg"]
+    }
+  };
+
+  function detectScale(labelText) {
+    const s = (labelText || "").toLowerCase();
+    if (s.includes("hpa") || s.includes("basınç") || s.includes("pressure")) return UNIT_SCALES.pressure;
+    if (s.includes("mm") || s.includes("yağış") || s.includes("precip") || s.includes("rain") || s.includes("snow")) return UNIT_SCALES.precip;
+    if (s.includes("m/s") || s.includes("rüzgar") || s.includes("wind") || s.includes("gust")) return UNIT_SCALES.wind;
+    if (s.includes("j/kg") || s.includes("cape")) return UNIT_SCALES.cape;
+    if (s.includes("%") || s.includes("nem") || s.includes("humidity") || s.includes("bulut") || s.includes("cloud")) return UNIT_SCALES.humidity;
+    return UNIT_SCALES.temp;
+  }
+
+  function interpolateRgb(stops, ratio) {
+    const r = Math.max(0, Math.min(1, ratio));
+    for (let i = 0; i < stops.length - 1; i++) {
+      const [p0, c0] = stops[i];
+      const [p1, c1] = stops[i + 1];
+      if (r >= p0 && r <= p1) {
+        const f = p1 === p0 ? 0 : (r - p0) / (p1 - p0);
+        return [
+          Math.round(c0[0] + (c1[0] - c0[0]) * f),
+          Math.round(c0[1] + (c1[1] - c0[1]) * f),
+          Math.round(c0[2] + (c1[2] - c0[2]) * f)
+        ];
+      }
+    }
+    return stops[stops.length - 1][1];
+  }
+
+  window.ewClassifyByUnit = function (value, labelText) {
+    const sc = detectScale(labelText);
+    const num = Number(value);
+    if (!Number.isFinite(num)) return { rgb: [120, 144, 156], css: "rgb(120,144,156)", scale: sc };
+    const ratio = (num - sc.min) / (sc.max - sc.min || 1);
+    const [r, g, b] = interpolateRgb(sc.stops, ratio);
+    return { rgb: [r, g, b], css: `rgb(${r}, ${g}, ${b})`, scale: sc };
+  };
+
+  function deduplicateLocationPanels() {
+    const allCards = Array.from(document.querySelectorAll("div, section, aside")).filter((el) => {
+      if (el.id === "map" || (el.closest && el.closest("#map, .leaflet-control-container"))) return false;
+      const t = (el.innerText || "").toUpperCase();
+      return t.includes("KONUM PANELİ") || t.includes("SEMT/MAHALLE");
+    });
+
+    const leafPanels = allCards.filter((el) => !allCards.some((other) => other !== el && el.contains(other)));
+    if (leafPanels.length <= 1) return;
+
+    leafPanels.sort((a, b) => {
+      const ta = (a.innerText || "");
+      const tb = (b.innerText || "");
+      const hasDashA = ta.includes("—") ? 1 : 0;
+      const hasDashB = tb.includes("—") ? 1 : 0;
+      return hasDashA - hasDashB;
+    });
+
+    for (let i = 1; i < leafPanels.length; i++) {
+      leafPanels[i].remove();
+    }
+  }
+
+  function fixCoordinateAndColorbar() {
+    document.querySelectorAll("div, span, b, strong, small").forEach((el) => {
+      if (el.id === "map" || (el.closest && el.closest("#map"))) return;
+      const t = (el.textContent || "").trim();
+      if (t.includes("°N") || t.includes("°S") || /,\s*-?\d+\.\d+°[EW]/.test(t)) {
+        el.style.overflow = "visible";
+        el.style.textOverflow = "clip";
+        el.style.whiteSpace = "nowrap";
+        el.style.maxWidth = "none";
+        el.style.flexShrink = "0";
+        if (el.parentElement) {
+          el.parentElement.style.overflow = "visible";
+          el.parentElement.style.gap = "8px";
+        }
+      }
+    });
+
+    const activeVarEl = document.querySelector(".var-item.active, .active[data-var], [aria-selected='true']");
+    const activeLabel = activeVarEl ? activeVarEl.textContent.trim() : "2m Sıcaklık [temperature_2m] (°C)";
+    const sc = detectScale(activeLabel);
+
+    const gradParts = sc.stops.map(([pos, [r, g, b]]) => `rgb(${r},${g},${b}) ${Math.round(pos * 100)}%`);
+    const gradCss = `linear-gradient(90deg, ${gradParts.join(", ")})`;
+
+    document.querySelectorAll("div").forEach((el) => {
+      if (el.id === "map" || (el.closest && el.closest("#map"))) return;
+      const bg = getComputedStyle(el).backgroundImage || "";
+      const h = el.getBoundingClientRect ? el.getBoundingClientRect().height : 0;
+      if (bg.includes("linear-gradient") && h >= 8 && h <= 36) {
+        el.style.backgroundImage = gradCss;
+      }
+    });
+
+    const tickContainers = Array.from(document.querySelectorAll("div")).filter((el) => {
+      if (el.id === "map" || (el.closest && el.closest("#map"))) return false;
+      const txt = (el.innerText || "").trim();
+      return txt.includes("-10") && txt.includes("40");
+    });
+
+    tickContainers.forEach((box) => {
+      const children = Array.from(box.children);
+      if (children.length >= 2) {
+        children.forEach((ch, idx) => {
+          const tickIdx = Math.min(sc.ticks.length - 1, Math.round((idx / Math.max(1, children.length - 1)) * (sc.ticks.length - 1)));
+          ch.textContent = sc.ticks[tickIdx];
+        });
+      }
+    });
+  }
+
+  function applyFixes() {
+    deduplicateLocationPanels();
+    fixCoordinateAndColorbar();
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", applyFixes);
+  } else {
+    applyFixes();
+  }
+  setTimeout(applyFixes, 250);
+  setTimeout(applyFixes, 800);
+})();
+</script>
 </body>
 </html>
