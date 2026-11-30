@@ -15766,244 +15766,208 @@ body #ew-exact-cbar-box:not(.ew-no-data) #ew-bc-grad {
 
 
 
-
-
-<!-- EW_CBAR_EXACT_LOGIC_START -->
+<!-- EW_BC_CHILDLIST_FIX_START -->
 <script>
 (function () {
-  if (window.__ewCbarExactLogic) return;
-  window.__ewCbarExactLogic = true;
+  if (window.__ewBcChildlistFix) return;
+  window.__ewBcChildlistFix = true;
 
-  const MAP = [
-    { re: /180\s*m.*s[ıi]cakl[ıi]k/i, param: "temperature_180m", defUnit: "°C", min: -10, max: 40, grad: "linear-gradient(90deg, #1e1b4b 0%, #2563eb 20%, #06b6d4 40%, #22c55e 58%, #eab308 78%, #dc2626 100%)" },
-    { re: /120\s*m.*s[ıi]cakl[ıi]k/i, param: "temperature_120m", defUnit: "°C", min: -10, max: 40, grad: "linear-gradient(90deg, #1e1b4b 0%, #2563eb 20%, #06b6d4 40%, #22c55e 58%, #eab308 78%, #dc2626 100%)" },
-    { re: /100\s*m.*s[ıi]cakl[ıi]k/i, param: "temperature_100m", defUnit: "°C", min: -10, max: 40, grad: "linear-gradient(90deg, #1e1b4b 0%, #2563eb 20%, #06b6d4 40%, #22c55e 58%, #eab308 78%, #dc2626 100%)" },
-    { re: /80\s*m.*s[ıi]cakl[ıi]k/i,  param: "temperature_80m",  defUnit: "°C", min: -10, max: 40, grad: "linear-gradient(90deg, #1e1b4b 0%, #2563eb 20%, #06b6d4 40%, #22c55e 58%, #eab308 78%, #dc2626 100%)" },
-    { re: /hissedilen/i,              param: "apparent_temperature", defUnit: "°C", min: -10, max: 40, grad: "linear-gradient(90deg, #1e1b4b 0%, #2563eb 20%, #06b6d4 40%, #22c55e 58%, #eab308 78%, #dc2626 100%)" },
-    { re: /[çc]iy noktas[ıi]/i,         param: "dew_point_2m",     defUnit: "°C", min: -10, max: 30, grad: "linear-gradient(90deg, #1e1b4b 0%, #2563eb 25%, #06b6d4 50%, #22c55e 75%, #eab308 100%)" },
-    { re: /s[ıi]cakl[ıi]k|temperature/i, param: "temperature_2m", defUnit: "°C", min: -10, max: 40, grad: "linear-gradient(90deg, #1e1b4b 0%, #2563eb 20%, #06b6d4 40%, #22c55e 58%, #eab308 78%, #dc2626 100%)" },
+  const VAR_DEFS = [
+    { re: /180\s*m.*s[ıi]cakl[ıi]k/i, param: "temperature_180m", unit: "°C", min: -10, max: 40, grad: "linear-gradient(90deg, #1e1b4b 0%, #2563eb 20%, #06b6d4 40%, #22c55e 58%, #eab308 78%, #dc2626 100%)" },
+    { re: /120\s*m.*s[ıi]cakl[ıi]k/i, param: "temperature_120m", unit: "°C", min: -10, max: 40, grad: "linear-gradient(90deg, #1e1b4b 0%, #2563eb 20%, #06b6d4 40%, #22c55e 58%, #eab308 78%, #dc2626 100%)" },
+    { re: /100\s*m.*s[ıi]cakl[ıi]k/i, param: "temperature_100m", unit: "°C", min: -10, max: 40, grad: "linear-gradient(90deg, #1e1b4b 0%, #2563eb 20%, #06b6d4 40%, #22c55e 58%, #eab308 78%, #dc2626 100%)" },
+    { re: /80\s*m.*s[ıi]cakl[ıi]k/i,  param: "temperature_80m",  unit: "°C", min: -10, max: 40, grad: "linear-gradient(90deg, #1e1b4b 0%, #2563eb 20%, #06b6d4 40%, #22c55e 58%, #eab308 78%, #dc2626 100%)" },
+    { re: /hissedilen/i,              param: "apparent_temperature", unit: "°C", min: -10, max: 40, grad: "linear-gradient(90deg, #1e1b4b 0%, #2563eb 20%, #06b6d4 40%, #22c55e 58%, #eab308 78%, #dc2626 100%)" },
+    { re: /[çc]iy noktas[ıi]/i,         param: "dew_point_2m",     unit: "°C", min: -10, max: 30, grad: "linear-gradient(90deg, #1e1b4b 0%, #2563eb 25%, #06b6d4 50%, #22c55e 75%, #eab308 100%)" },
+    { re: /s[ıi]cakl[ıi]k|temperature/i, param: "temperature_2m", unit: "°C", min: -10, max: 40, grad: "linear-gradient(90deg, #1e1b4b 0%, #2563eb 20%, #06b6d4 40%, #22c55e 58%, #eab308 78%, #dc2626 100%)" },
 
-    { re: /180\s*m.*r[üu]zgar/i,     param: "wind_speed_180m",  defUnit: "km/s", min: 0, max: 100, grad: "linear-gradient(90deg, #0f172a 0%, #0284c7 25%, #06b6d4 50%, #22c55e 75%, #ef4444 100%)" },
-    { re: /120\s*m.*r[üu]zgar/i,     param: "wind_speed_120m",  defUnit: "km/s", min: 0, max: 100, grad: "linear-gradient(90deg, #0f172a 0%, #0284c7 25%, #06b6d4 50%, #22c55e 75%, #ef4444 100%)" },
-    { re: /80\s*m.*r[üu]zgar/i,      param: "wind_speed_80m",   defUnit: "km/s", min: 0, max: 100, grad: "linear-gradient(90deg, #0f172a 0%, #0284c7 25%, #06b6d4 50%, #22c55e 75%, #ef4444 100%)" },
-    { re: /hamle|gust/i,              param: "wind_gusts_10m",   defUnit: "km/s", min: 0, max: 120, grad: "linear-gradient(90deg, #0f172a 0%, #0284c7 25%, #06b6d4 50%, #22c55e 75%, #ef4444 100%)" },
-    { re: /r[üu]zgar.*y[öo]n|direction/i, param: "wind_direction_10m", defUnit: "°", min: 0, max: 360, grad: "linear-gradient(90deg, #0284c7 0%, #22c55e 33%, #eab308 66%, #ef4444 100%)" },
-    { re: /r[üu]zgar|wind/i,          param: "wind_speed_10m",   defUnit: "km/s", min: 0, max: 80, grad: "linear-gradient(90deg, #0f172a 0%, #0284c7 25%, #06b6d4 50%, #22c55e 75%, #ef4444 100%)" },
+    { re: /180\s*m.*r[üu]zgar/i,     param: "wind_speed_180m",  unit: "km/s", min: 0, max: 100, grad: "linear-gradient(90deg, #0f172a 0%, #0284c7 25%, #06b6d4 50%, #22c55e 75%, #ef4444 100%)" },
+    { re: /120\s*m.*r[üu]zgar/i,     param: "wind_speed_120m",  unit: "km/s", min: 0, max: 100, grad: "linear-gradient(90deg, #0f172a 0%, #0284c7 25%, #06b6d4 50%, #22c55e 75%, #ef4444 100%)" },
+    { re: /80\s*m.*r[üu]zgar/i,      param: "wind_speed_80m",   unit: "km/s", min: 0, max: 100, grad: "linear-gradient(90deg, #0f172a 0%, #0284c7 25%, #06b6d4 50%, #22c55e 75%, #ef4444 100%)" },
+    { re: /hamle|gust/i,              param: "wind_gusts_10m",   unit: "km/s", min: 0, max: 120, grad: "linear-gradient(90deg, #0f172a 0%, #0284c7 25%, #06b6d4 50%, #22c55e 75%, #ef4444 100%)" },
+    { re: /r[üu]zgar.*y[öo]n|direction/i, param: "wind_direction_10m", unit: "°", min: 0, max: 360, grad: "linear-gradient(90deg, #0284c7 0%, #22c55e 33%, #eab308 66%, #ef4444 100%)" },
+    { re: /r[üu]zgar|wind/i,          param: "wind_speed_10m",   unit: "km/s", min: 0, max: 80, grad: "linear-gradient(90deg, #0f172a 0%, #0284c7 25%, #06b6d4 50%, #22c55e 75%, #ef4444 100%)" },
 
-    { re: /ya[ğg]mur miktar[ıi]|\brain\b/i, param: "rain", defUnit: "mm", min: 0, max: 20, grad: "linear-gradient(90deg, #0b132b 0%, #0369a1 28%, #06b6d4 56%, #22c55e 80%, #eab308 100%)" },
-    { re: /sa[ğg]anak|showers/i,     param: "showers",          defUnit: "mm", min: 0, max: 25, grad: "linear-gradient(90deg, #0b132b 0%, #0284c7 30%, #38bdf8 60%, #a855f7 85%, #ef4444 100%)" },
-    { re: /kar ya[ğg][ıi][şs][ıi]|\bsf\b|snowfall/i, param: "snowfall", defUnit: "cm", min: 0, max: 20, grad: "linear-gradient(90deg, #0b132b 0%, #38bdf8 35%, #bae6fd 70%, #ffffff 100%)" },
-    { re: /kar derinli[ğg]i|\bsd\b|snow_depth/i, param: "snow_depth", defUnit: "m", min: 0, max: 1.5, grad: "linear-gradient(90deg, #0b132b 0%, #0284c7 35%, #7dd3fc 70%, #ffffff 100%)" },
-    { re: /buharla[şs]ma|terleme|et0/i, param: "et0_fao_evapotranspiration", defUnit: "mm", min: 0, max: 8, grad: "linear-gradient(90deg, #1e293b 0%, #06b6d4 40%, #22c55e 75%, #eab308 100%)" },
-    { re: /toplam ya[ğg][ıi][şs]|ya[ğg][ıi][şs]|\btp\b|precipitation/i, param: "precipitation", defUnit: "mm", min: 0, max: 30, grad: "linear-gradient(90deg, #0b132b 0%, #0284c7 28%, #06b6d4 56%, #22c55e 80%, #dc2626 100%)" },
+    { re: /ya[ğg]mur miktar[ıi]|\brain\b/i, param: "rain", unit: "mm", min: 0, max: 20, grad: "linear-gradient(90deg, #0b132b 0%, #0369a1 28%, #06b6d4 56%, #22c55e 80%, #eab308 100%)" },
+    { re: /sa[ğg]anak|showers/i,     param: "showers",          unit: "mm", min: 0, max: 25, grad: "linear-gradient(90deg, #0b132b 0%, #0284c7 30%, #38bdf8 60%, #a855f7 85%, #ef4444 100%)" },
+    { re: /kar ya[ğg][ıi][şs][ıi]|\bsf\b|snowfall/i, param: "snowfall", unit: "cm", min: 0, max: 20, grad: "linear-gradient(90deg, #0b132b 0%, #38bdf8 35%, #bae6fd 70%, #ffffff 100%)" },
+    { re: /kar derinli[ğg]i|\bsd\b|snow_depth/i, param: "snow_depth", unit: "m", min: 0, max: 1.5, grad: "linear-gradient(90deg, #0b132b 0%, #0284c7 35%, #7dd3fc 70%, #ffffff 100%)" },
+    { re: /buharla[şs]ma|terleme|et0/i, param: "et0_fao_evapotranspiration", unit: "mm", min: 0, max: 8, grad: "linear-gradient(90deg, #1e293b 0%, #06b6d4 40%, #22c55e 75%, #eab308 100%)" },
+    { re: /toplam ya[ğg][ıi][şs]|ya[ğg][ıi][şs]|\btp\b|precipitation/i, param: "precipitation", unit: "mm", min: 0, max: 30, grad: "linear-gradient(90deg, #0b132b 0%, #0284c7 28%, #06b6d4 56%, #22c55e 80%, #dc2626 100%)" },
 
-    { re: /bas[ıi]n[çc]|pressure|hpa/i, param: "surface_pressure", defUnit: "hPa", min: 980, max: 1040, grad: "linear-gradient(90deg, #7c3aed 0%, #2563eb 25%, #06b6d4 50%, #22c55e 75%, #eab308 100%)" },
-    { re: /nem|humidity/i,          param: "relative_humidity_2m", defUnit: "%", min: 0, max: 100, grad: "linear-gradient(90deg, #9a3412 0%, #eab308 25%, #22c55e 50%, #06b6d4 75%, #2563eb 100%)" },
-    { re: /bulut|cloud/i,            param: "cloud_cover",      defUnit: "%", min: 0, max: 100, grad: "linear-gradient(90deg, #0f172a 0%, #334155 35%, #64748b 65%, #e2e8f0 100%)" },
-    { re: /radyasyon|radiation|solar/i, param: "shortwave_radiation", defUnit: "W/m²", min: 0, max: 1000, grad: "linear-gradient(90deg, #0f172a 0%, #1d4ed8 25%, #eab308 60%, #f97316 82%, #dc2626 100%)" },
-    { re: /toprak|soil/i,            param: "soil_temperature_0_to_7cm", defUnit: "°C", min: -5, max: 40, grad: "linear-gradient(90deg, #1e1b4b 0%, #2563eb 25%, #06b6d4 50%, #22c55e 75%, #eab308 100%)" }
+    { re: /bas[ıi]n[çc]|pressure|hpa/i, param: "surface_pressure", unit: "hPa", min: 980, max: 1040, grad: "linear-gradient(90deg, #7c3aed 0%, #2563eb 25%, #06b6d4 50%, #22c55e 75%, #eab308 100%)" },
+    { re: /nem|humidity/i,          param: "relative_humidity_2m", unit: "%", min: 0, max: 100, grad: "linear-gradient(90deg, #9a3412 0%, #eab308 25%, #22c55e 50%, #06b6d4 75%, #2563eb 100%)" },
+    { re: /bulut|cloud/i,            param: "cloud_cover",      unit: "%", min: 0, max: 100, grad: "linear-gradient(90deg, #0f172a 0%, #334155 35%, #64748b 65%, #e2e8f0 100%)" },
+    { re: /radyasyon|radiation|solar/i, param: "shortwave_radiation", unit: "W/m²", min: 0, max: 1000, grad: "linear-gradient(90deg, #0f172a 0%, #1d4ed8 25%, #eab308 60%, #f97316 82%, #dc2626 100%)" },
+    { re: /toprak|soil/i,            param: "soil_temperature_0_to_7cm", unit: "°C", min: -5, max: 40, grad: "linear-gradient(90deg, #1e1b4b 0%, #2563eb 25%, #06b6d4 50%, #22c55e 75%, #eab308 100%)" }
   ];
 
-  const state = {
-    name: "2 m Hava Sıcaklığı",
-    unit: "°C",
-    param: "temperature_2m",
-    min: -10,
-    max: 40,
-    grad: "linear-gradient(90deg, #1e1b4b 0%, #2563eb 20%, #06b6d4 40%, #22c55e 58%, #eab308 78%, #dc2626 100%)",
+  const cur = {
+    name: null,
+    param: null,
+    unit: null,
+    min: null,
+    max: null,
+    grad: null,
     value: null,
     lat: 40.8550,
     lon: 26.6300,
-    lastSig: "",
+    sig: "",
     busy: false
   };
 
-  function resolveFromNameAndUnit(rawName, rawUnit) {
-    const cleanName = (rawName || "").replace(/\s+/g, " ").trim();
-    const cleanUnit = (rawUnit || "").replace(/\s+/g, " ").trim();
-    if (!cleanName || cleanName.length > 90) return null;
-    if (/^(Sıcaklık|Yağış & Kar|Rüzgar|Basınç & Nem|Bulut & Konveksiyon|Radyasyon|Toprak Katmanları|Basınç Seviyeleri \(hPa\)|ECMWF DEĞİŞKENLER|Türkçe veya kod ara)$/i.test(cleanName)) {
+  function findDef(nameText, unitText) {
+    const n = (nameText || "").replace(/\s+/g, " ").trim();
+    const u = (unitText || "").replace(/\s+/g, " ").trim();
+    if (!n || n.length > 85) return null;
+    if (/^(Sıcaklık|Yağış & Kar|Rüzgar|Basınç & Nem|Bulut & Konveksiyon|Radyasyon|Toprak Katmanları|Basınç Seviyeleri \(hPa\)|ECMWF DEĞİŞKENLER|Türkçe veya kod ara)$/i.test(n)) {
       return null;
     }
-    for (const m of MAP) {
-      if (m.re.test(cleanName)) {
+    for (const d of VAR_DEFS) {
+      if (d.re.test(n)) {
         return {
-          name: cleanName,
-          unit: (cleanUnit && !/^(Birim|—|-)$/i.test(cleanUnit)) ? cleanUnit : m.defUnit,
-          param: m.param,
-          min: m.min,
-          max: m.max,
-          grad: m.grad
+          name: n,
+          param: d.param,
+          unit: (u && !/^(Birim|—|-)$/i.test(u)) ? u : d.unit,
+          min: d.min,
+          max: d.max,
+          grad: d.grad
         };
       }
     }
     return null;
   }
 
-  function extractNameUnitFromItem(el) {
-    if (!el) return null;
-    const item = el.closest ? (el.closest(".ew-ep-item, button, li, [role='button'], div") || el) : el;
-    const spans = item.querySelectorAll ? Array.from(item.querySelectorAll("span")).filter(s => s.children.length === 0 && (s.textContent || "").trim()) : [];
-    if (spans.length >= 2) {
-      return resolveFromNameAndUnit(spans[0].textContent, spans[spans.length - 1].textContent);
-    }
-    const txt = (item.textContent || "").replace(/\s+/g, " ").trim();
-    const match = txt.match(/^(.*?)\s+(°C|mm|cm|m|km\/s|hPa|%|W\/m²|°)$/i);
-    if (match) {
-      return resolveFromNameAndUnit(match[1], match[2]);
-    }
-    return resolveFromNameAndUnit(txt, "");
-  }
-
-  function fmtNum(v) {
+  function fmt(v) {
     if (typeof v !== "number" || !Number.isFinite(v)) return "—";
     if (Math.abs(v) >= 100) return v.toFixed(0);
     return v.toFixed(1).replace(/\.0$/, "");
   }
 
-  function colorFromRatio(ratio) {
-    const r = Math.max(0, Math.min(1, ratio));
-    const stops = [
-      [0.00, [30, 27, 75]],
-      [0.25, [37, 99, 235]],
-      [0.50, [6, 182, 212]],
-      [0.75, [34, 197, 94]],
-      [1.00, [239, 68, 68]]
-    ];
-    for (let i = 0; i < stops.length - 1; i++) {
-      const [p0, c0] = stops[i];
-      const [p1, c1] = stops[i + 1];
-      if (r >= p0 && r <= p1) {
-        const t = p1 === p0 ? 0 : (r - p0) / (p1 - p0);
-        const rgb = c0.map((ch, k) => Math.round(ch + (c1[k] - ch) * t));
-        return `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`;
-      }
-    }
-    return "rgb(125, 211, 252)";
-  }
-
-  function readLatLon() {
+  function readCoords() {
     const meta = document.getElementById("ew-bc-meta");
     const box = document.getElementById("ew-exact-cbar-box");
-    const src = ((meta && meta.textContent) || "") + " " + ((box && box.textContent) || "");
-    const m = src.match(/(-?\d+(?:\.\d+)?)\s*°\s*[NSns]\s*,\s*(-?\d+(?:\.\d+)?)\s*°\s*[EWew]/);
+    const s = ((meta && meta.textContent) || "") + " " + ((box && box.textContent) || "");
+    const m = s.match(/(-?\d+(?:\.\d+)?)\s*°\s*[NSns]\s*,\s*(-?\d+(?:\.\d+)?)\s*°\s*[EWew]/);
     if (m) {
       const a = parseFloat(m[1]);
       const b = parseFloat(m[2]);
       if (Number.isFinite(a) && Number.isFinite(b)) {
-        state.lat = a;
-        state.lon = b;
+        cur.lat = a;
+        cur.lon = b;
       }
     }
   }
 
-  function paintCbar() {
-    if (state.busy) return;
+  function enforceCbar() {
+    if (!cur.name || !cur.param || cur.busy) return;
     const box = document.getElementById("ew-exact-cbar-box");
     if (!box) return;
 
-    state.busy = true;
+    cur.busy = true;
     try {
+      const wantVar = `${cur.name} · Birim: ${cur.unit}`;
       const varEl = document.getElementById("ew-bc-var");
-      const wantVar = `${state.name} · Birim: ${state.unit}`;
       if (varEl && varEl.textContent !== wantVar) {
         varEl.textContent = wantVar;
       }
 
-      const ratio = (typeof state.value === "number" && Number.isFinite(state.value) && state.max > state.min)
-        ? (state.value - state.min) / (state.max - state.min)
-        : 0.25;
-      const accentColor = colorFromRatio(ratio);
-
+      const wantVal = `Anlık: ${fmt(cur.value)} ${cur.unit}`;
       const valEl = document.getElementById("ew-bc-val");
-      const wantVal = `Anlık: ${fmtNum(state.value)} ${state.unit}`;
-      if (valEl) {
-        if (valEl.textContent !== wantVal) valEl.textContent = wantVal;
-        valEl.style.setProperty("color", accentColor, "important");
+      if (valEl && valEl.textContent !== wantVal) {
+        valEl.textContent = wantVal;
       }
 
       const gradEl = document.getElementById("ew-bc-grad");
-      if (gradEl) {
-        if (state.grad) gradEl.style.setProperty("background", state.grad, "important");
-        gradEl.style.setProperty("box-shadow", `0 0 0 1px ${accentColor}, 0 0 12px ${accentColor}`, "important");
+      if (gradEl && cur.grad) {
+        gradEl.style.setProperty("background", cur.grad, "important");
       }
 
-      const ticks = [0, 0.25, 0.5, 0.75, 1].map(k => `${fmtNum(state.min + (state.max - state.min) * k)} ${state.unit}`);
+      const ticks = [0, 0.25, 0.5, 0.75, 1].map(k => `${fmt(cur.min + (cur.max - cur.min) * k)} ${cur.unit}`);
       const leaves = Array.from(box.querySelectorAll("div, span")).filter(el =>
         el.children.length === 0 &&
         !["ew-bc-time", "ew-bc-val", "ew-bc-meta", "ew-bc-var", "ew-bc-grad"].includes(el.id)
       );
       if (leaves.length >= 5) {
-        leaves.slice(-5).forEach((el, idx) => {
-          if (el.textContent !== ticks[idx]) el.textContent = ticks[idx];
+        const tail = leaves.slice(-5);
+        tail.forEach((el, i) => {
+          if (el.textContent !== ticks[i]) el.textContent = ticks[i];
         });
       }
     } finally {
-      state.busy = false;
+      cur.busy = false;
     }
   }
 
-  async function loadLiveValue(force) {
-    readLatLon();
-    const sig = `${state.param}|${state.lat.toFixed(3)}|${state.lon.toFixed(3)}`;
-    if (!force && sig === state.lastSig && typeof state.value === "number") {
-      paintCbar();
+  async function fetchLive(force) {
+    if (!cur.param) return;
+    readCoords();
+    const k = `${cur.param}|${cur.lat.toFixed(3)}|${cur.lon.toFixed(3)}`;
+    if (!force && k === cur.sig && typeof cur.value === "number") {
+      enforceCbar();
       return;
     }
-    state.lastSig = sig;
+    cur.sig = k;
 
     const urls = [
-      `https://api.open-meteo.com/v1/ecmwf?latitude=${encodeURIComponent(state.lat)}&longitude=${encodeURIComponent(state.lon)}&hourly=${encodeURIComponent(state.param)}&timezone=auto&forecast_days=2`,
-      `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(state.lat)}&longitude=${encodeURIComponent(state.lon)}&hourly=${encodeURIComponent(state.param)}&timezone=auto&forecast_days=2`
+      `https://api.open-meteo.com/v1/ecmwf?latitude=${encodeURIComponent(cur.lat)}&longitude=${encodeURIComponent(cur.lon)}&hourly=${encodeURIComponent(cur.param)}&timezone=auto&forecast_days=2`,
+      `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(cur.lat)}&longitude=${encodeURIComponent(cur.lon)}&hourly=${encodeURIComponent(cur.param)}&timezone=auto&forecast_days=2`
     ];
 
     for (const url of urls) {
       try {
-        const r = await fetch(url);
-        if (!r.ok) continue;
-        const d = await r.json();
-        const hourly = d && d.hourly;
-        const arr = hourly && hourly[state.param];
+        const res = await fetch(url);
+        if (!res.ok) continue;
+        const json = await res.json();
+        const hourly = json && json.hourly;
+        const arr = hourly && hourly[cur.param];
         const times = (hourly && hourly.time) || [];
         if (Array.isArray(arr) && arr.length > 0) {
           const nowPrefix = new Date().toISOString().slice(0, 13);
           let idx = times.findIndex(t => typeof t === "string" && t.startsWith(nowPrefix));
           if (idx < 0) idx = 0;
-          const num = Number(arr[idx]);
-          if (Number.isFinite(num)) {
-            state.value = num;
-            paintCbar();
+          const v = Number(arr[idx]);
+          if (Number.isFinite(v)) {
+            cur.value = v;
+            enforceCbar();
             return;
           }
         }
       } catch (_) {}
     }
-    paintCbar();
+    enforceCbar();
   }
 
-  function applyResolved(next) {
-    if (!next) return;
-    const changed = next.name !== state.name || next.unit !== state.unit || next.param !== state.param;
-    state.name = next.name;
-    state.unit = next.unit;
-    state.param = next.param;
-    state.min = next.min;
-    state.max = next.max;
-    state.grad = next.grad;
-    if (changed) {
-      state.value = null;
-      state.lastSig = "";
+  function activateFromElement(el) {
+    if (!el) return;
+    const item = el.closest ? (el.closest(".ew-ep-item, button, li, [role='button'], div") || el) : el;
+    const spans = item.querySelectorAll ? item.querySelectorAll("span") : [];
+    const nameTxt = spans.length ? spans[0].textContent : item.textContent;
+    const unitTxt = spans.length > 1 ? spans[1].textContent : "";
+    const def = findDef(nameTxt, unitTxt);
+    if (!def) return;
+
+    const isNew = def.name !== cur.name || def.param !== cur.param;
+    cur.name = def.name;
+    cur.param = def.param;
+    cur.unit = def.unit;
+    cur.min = def.min;
+    cur.max = def.max;
+    cur.grad = def.grad;
+    if (isNew) {
+      cur.value = null;
+      cur.sig = "";
     }
-    paintCbar();
-    loadLiveValue(true);
+    enforceCbar();
+    fetchLive(true);
   }
 
-  function scanLeftPanel() {
+  function checkActivePanelItem() {
     const panel = document.getElementById("ew-ecmwf-panel");
     if (!panel) return;
-    const items = panel.querySelectorAll(".ew-ep-item, button, li, [role='button'], div");
-    for (const el of items) {
-      if (el.children.length > 4) continue;
+    const els = panel.querySelectorAll("*");
+    for (const el of els) {
+      if (el.children.length > 3) continue;
       const cls = (el.className || "").toString();
       const bg = getComputedStyle(el).backgroundColor || "";
       const active =
@@ -16013,9 +15977,21 @@ body #ew-exact-cbar-box:not(.ew-no-data) #ew-bc-grad {
         bg.includes("14, 165, 233") ||
         bg.includes("37, 99, 235");
       if (!active) continue;
-      const resolved = extractNameUnitFromItem(el);
-      if (resolved && (resolved.name !== state.name || resolved.unit !== state.unit)) {
-        applyResolved(resolved);
+      const spans = el.querySelectorAll("span");
+      const n = (spans.length ? spans[0].textContent : el.textContent || "").trim();
+      const u = (spans.length > 1 ? spans[1].textContent : "").trim();
+      const def = findDef(n, u);
+      if (def && (def.name !== cur.name || def.param !== cur.param)) {
+        cur.name = def.name;
+        cur.param = def.param;
+        cur.unit = def.unit;
+        cur.min = def.min;
+        cur.max = def.max;
+        cur.grad = def.grad;
+        cur.value = null;
+        cur.sig = "";
+        enforceCbar();
+        fetchLive(true);
         return;
       }
     }
@@ -16024,35 +16000,34 @@ body #ew-exact-cbar-box:not(.ew-no-data) #ew-bc-grad {
   document.addEventListener("click", function (ev) {
     const panel = document.getElementById("ew-ecmwf-panel");
     if (!panel || !panel.contains(ev.target)) return;
-    const resolved = extractNameUnitFromItem(ev.target);
-    if (resolved) {
-      applyResolved(resolved);
-      setTimeout(() => applyResolved(resolved), 80);
-    }
+    setTimeout(() => activateFromElement(ev.target), 10);
+    setTimeout(() => activateFromElement(ev.target), 90);
   }, true);
 
-  const obs = new MutationObserver(() => {
-    if (!state.busy) {
-      requestAnimationFrame(paintCbar);
+  const observer = new MutationObserver(() => {
+    if (!cur.busy && cur.name) {
+      requestAnimationFrame(enforceCbar);
     }
   });
 
-  function watchBox() {
+  function attachObserver() {
     const box = document.getElementById("ew-exact-cbar-box");
-    if (box) obs.observe(box, { childList: true, characterData: true, subtree: true });
+    if (box) {
+      observer.observe(box, { childList: true, characterData: true, subtree: true });
+    }
   }
 
-  watchBox();
+  attachObserver();
   setInterval(() => {
-    watchBox();
-    scanLeftPanel();
-    paintCbar();
+    attachObserver();
+    checkActivePanelItem();
+    enforceCbar();
   }, 120);
 
-  setInterval(() => loadLiveValue(false), 5000);
+  setInterval(() => fetchLive(false), 5000);
 })();
 </script>
-<!-- EW_CBAR_EXACT_LOGIC_END -->
+<!-- EW_BC_CHILDLIST_FIX_END -->
 
 </body>
 </html>
