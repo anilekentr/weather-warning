@@ -5802,5 +5802,144 @@
   window.addEventListener("resize", cleanRightAndClipping);
 })();
 </script>
+<script id="ew-finalize-map-ui">
+(function () {
+  let latestCoord = "40.1347°N, 34.3433°E";
+
+  function removeBottomLeftColorbar() {
+    const leftCbar = document.getElementById("ew-left-cbar");
+    if (leftCbar) leftCbar.remove();
+
+    document.querySelectorAll("div, section, aside").forEach((el) => {
+      if (!el || el.id === "map" || el.id === "ew-top-brand-bar" || (el.closest && el.closest("#map, .leaflet-control-container"))) {
+        return;
+      }
+      const cs = getComputedStyle(el);
+      if (cs.position !== "fixed" && cs.position !== "absolute") return;
+      const r = el.getBoundingClientRect();
+      const txt = (el.innerText || "");
+      const hasGrad = Array.from(el.querySelectorAll("div")).some((d) =>
+        (getComputedStyle(d).backgroundImage || "").includes("linear-gradient")
+      );
+      if (
+        r.left < window.innerWidth * 0.35 &&
+        r.top > window.innerHeight * 0.7 &&
+        (hasGrad || (txt.includes("-10") && txt.includes("40")))
+      ) {
+        el.remove();
+      }
+    });
+  }
+
+  function ensureLogoAndZoom() {
+    let logoBar = document.getElementById("ew-top-brand-bar");
+    if (!logoBar) {
+      logoBar = document.createElement("div");
+      logoBar.id = "ew-top-brand-bar";
+      document.body.appendChild(logoBar);
+    }
+    logoBar.innerHTML = `
+      <span id="ew-brand-title" style="display:inline-flex;align-items:center;gap:6px;padding:6px 11px;border-radius:8px;background:rgba(15,23,42,0.92);color:#f8fafc;border:1px solid rgba(148,163,184,0.35);font-size:12px;font-weight:700;box-shadow:0 4px 12px rgba(0,0,0,0.28);">
+        Eken Weather
+      </span>
+    `;
+    logoBar.style.setProperty("position", "fixed", "important");
+    logoBar.style.setProperty("top", "12px", "important");
+    logoBar.style.setProperty("left", "316px", "important");
+    logoBar.style.setProperty("z-index", "1100", "important");
+    logoBar.style.setProperty("display", "flex", "important");
+    logoBar.style.setProperty("align-items", "center", "important");
+    logoBar.style.setProperty("visibility", "visible", "important");
+    logoBar.style.setProperty("opacity", "1", "important");
+
+    const map = window.__ewMap || window.map;
+    if (map && typeof L !== "undefined" && L.control && L.control.zoom && !document.querySelector(".leaflet-control-zoom")) {
+      L.control.zoom({ position: "topleft" }).addTo(map);
+    }
+
+    document.querySelectorAll(".leaflet-control-zoom").forEach((zc) => {
+      zc.style.setProperty("display", "block", "important");
+      zc.style.setProperty("visibility", "visible", "important");
+      zc.style.setProperty("opacity", "1", "important");
+      zc.style.setProperty("z-index", "1050", "important");
+    });
+    document.querySelectorAll(".leaflet-control-zoom a").forEach((a) => {
+      a.style.setProperty("display", "flex", "important");
+      a.style.setProperty("align-items", "center", "important");
+      a.style.setProperty("justify-content", "center", "important");
+      a.style.setProperty("visibility", "visible", "important");
+      a.style.setProperty("opacity", "1", "important");
+    });
+  }
+
+  function extractFullCoordFromDom() {
+    const walker = document.createTreeWalker(document.body || document.documentElement, NodeFilter.SHOW_TEXT);
+    let n;
+    while ((n = walker.nextNode())) {
+      const t = (n.nodeValue || "").trim();
+      const m = t.match(/(-?\d{1,2}\.\d{3,6})°([NS])\s*,\s*(-?\d{1,3}\.\d{3,6})°([EW])/i);
+      if (m) {
+        latestCoord = `${Math.abs(parseFloat(m[1])).toFixed(4)}°${m[2].toUpperCase()}, ${Math.abs(parseFloat(m[3])).toFixed(4)}°${m[4].toUpperCase()}`;
+        return latestCoord;
+      }
+    }
+    return latestCoord;
+  }
+
+  function fixBottomCenterCoordFull() {
+    const fullCoord = extractFullCoordFromDom();
+    const walker = document.createTreeWalker(document.body || document.documentElement, NodeFilter.SHOW_TEXT);
+    const targets = [];
+    let n;
+    while ((n = walker.nextNode())) {
+      const parent = n.parentElement;
+      if (!parent || parent.id === "map" || (parent.closest && parent.closest("#map"))) continue;
+      const t = (n.nodeValue || "").trim();
+      if (
+        /^-?\s*[NS]\s*,\s*-?\d+\.\d+°[EW]$/i.test(t) ||
+        (t.includes("°E") && t.length < 22 && !t.includes("°N") && !t.includes("°S"))
+      ) {
+        targets.push(n);
+      }
+    }
+
+    targets.forEach((node) => {
+      node.nodeValue = fullCoord;
+      let cur = node.parentElement;
+      for (let i = 0; i < 6 && cur && cur !== document.body; i++) {
+        cur.style.setProperty("overflow", "visible", "important");
+        cur.style.setProperty("text-overflow", "clip", "important");
+        cur.style.setProperty("white-space", "nowrap", "important");
+        cur.style.setProperty("max-width", "none", "important");
+        cur.style.setProperty("min-width", "max-content", "important");
+        cur.style.setProperty("width", "auto", "important");
+        cur.style.setProperty("flex", "0 0 auto", "important");
+        cur = cur.parentElement;
+      }
+    });
+  }
+
+  function applyAll() {
+    removeBottomLeftColorbar();
+    ensureLogoAndZoom();
+    fixBottomCenterCoordFull();
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", applyAll);
+  } else {
+    applyAll();
+  }
+  setTimeout(applyAll, 200);
+  setTimeout(applyAll, 700);
+  const obs = new MutationObserver(() => {
+    fixBottomCenterCoordFull();
+    removeBottomLeftColorbar();
+  });
+  if (document.body) {
+    obs.observe(document.body, { childList: true, subtree: true, characterData: true });
+  }
+})();
+</script>
 </body>
 </html>
