@@ -7014,15 +7014,15 @@
 
 
 
+
 <script id="ew-241b4d8-fix-spots">
 (function(){
   var lastKey = "";
   var inflight = false;
 
   function normTag(raw){
-    return String(raw || "").toLowerCase().includes("canli") || String(raw || "").toLowerCase().includes("canlı") || String(raw || "").toLowerCase().includes("live")
-      ? "ECMWF Canlı"
-      : "Yaklaşık";
+    var s = String(raw || "").toLowerCase();
+    return (s.includes("canli") || s.includes("canlı") || s.includes("live")) ? "ECMWF Canlı" : "Yaklaşık";
   }
 
   function getActiveLabel(){
@@ -7038,12 +7038,22 @@
 
   function getScaleBounds(label){
     var t = String(label || "").toLowerCase();
-    if(t.includes("hpa") && !t.includes("temperature")) return {min: 980, max: 1040, u: "hPa", ticks: ["980","995","1010","1025","1040 hPa"]};
-    if(t.includes("humidity") || t.includes("cloud") || t.includes("%")) return {min: 0, max: 100, u: "%", ticks: ["0%","25%","50%","75%","100%"]};
-    if(t.includes("precip") || t.includes("rain") || t.includes("showers") || t.includes("snowfall") || t.includes("mm") || t.includes("cm")) return {min: 0, max: 50, u: t.includes("cm") ? "cm" : "mm", ticks: ["0","10","25","40","50"]};
-    if(t.includes("wind") || t.includes("m/s")) return {min: 0, max: 35, u: "m/s", ticks: ["0","8.8","17.5","26.3","35 m/s"]};
-    if(t.includes("cape") || t.includes("j/kg")) return {min: 0, max: 3000, u: "J/kg", ticks: ["0","750","1500","2250","3000 J/kg"]};
-    return {min: -10, max: 40, u: "°C", ticks: ["-10 °C","2.5","15","27.5","40 °C"]};
+    if(t.includes("hpa") && !t.includes("temperature")){
+      return {min:980, max:1040, u:"hPa", grad:"linear-gradient(90deg, rgb(124,58,237) 0%, rgb(37,99,235) 33%, rgb(16,185,129) 66%, rgb(239,68,68) 100%)"};
+    }
+    if(t.includes("humidity") || t.includes("cloud") || t.includes("%")){
+      return {min:0, max:100, u:"%", grad:"linear-gradient(90deg, rgb(217,119,6) 0%, rgb(234,179,8) 35%, rgb(34,197,94) 65%, rgb(29,78,216) 100%)"};
+    }
+    if(t.includes("precip") || t.includes("rain") || t.includes("showers") || t.includes("snowfall") || t.includes("mm") || t.includes("cm")){
+      return {min:0, max:50, u:t.includes("cm") ? "cm" : "mm", grad:"linear-gradient(90deg, rgb(148,163,184) 0%, rgb(56,189,248) 25%, rgb(37,99,235) 55%, rgb(139,92,246) 80%, rgb(190,24,93) 100%)"};
+    }
+    if(t.includes("wind") || t.includes("m/s")){
+      return {min:0, max:35, u:"m/s", grad:"linear-gradient(90deg, rgb(16,185,129) 0%, rgb(234,179,8) 35%, rgb(249,115,22) 70%, rgb(185,28,28) 100%)"};
+    }
+    if(t.includes("cape") || t.includes("j/kg")){
+      return {min:0, max:3000, u:"J/kg", grad:"linear-gradient(90deg, rgb(30,64,175) 0%, rgb(6,182,212) 35%, rgb(250,204,21) 70%, rgb(220,38,38) 100%)"};
+    }
+    return {min:-10, max:40, u:"°C", grad:"linear-gradient(90deg, rgb(37,99,235) 0%, rgb(6,182,212) 25%, rgb(16,185,129) 50%, rgb(245,158,11) 75%, rgb(220,38,38) 100%)"};
   }
 
   function paramFor(label){
@@ -7079,14 +7089,12 @@
 
   function realisticApprox(lat, lon, label, sc){
     var now = new Date();
-    var month = now.getMonth(); // 0..11
+    var month = now.getMonth();
     var hour = now.getHours() + now.getMinutes() / 60;
-    // Kuzey yarimkure icin aylik ortalama sicaklik (Ocak ~ 6C, Temmuz ~ 25C, Kasim ~ 10C)
     var seasonalT = 15.5 - 9.5 * Math.cos(((month - 6) / 12) * Math.PI * 2);
     var latAdj = (41.0 - Math.abs(lat)) * 0.45;
     var diurnalAdj = 2.2 * Math.sin(((hour - 8) / 24) * Math.PI * 2);
     var tinyMicro = 0.8 * Math.sin(lat * 0.7 + lon * 0.5);
-
     if(sc.u === "°C"){
       var tVal = seasonalT + latAdj + diurnalAdj + tinyMicro;
       var hpaMatch = String(label || "").toLowerCase().match(/\((\d{2,4})\s*hpa\)/);
@@ -7118,7 +7126,7 @@
     }
   }
 
-  function writeDisplay(label, val, tag, sc){
+  function applySingleBarAndReadout(label, val, tag, sc){
     var num = Number(val).toFixed(1).replace(/\.0$/, "");
     var cleanTag = normTag(tag);
     var displayVal = num + " " + sc.u + " · " + cleanTag;
@@ -7130,23 +7138,28 @@
       var txt = (el.textContent || "").trim();
       if(!txt) continue;
 
+      var parent = el.parentElement;
+      var siblings = parent ? Array.prototype.filter.call(parent.children, function(c){ return c.children.length === 0; }) : [];
+      var idx = siblings.indexOf(el);
+
+      // Alt bar altindaki tekrarlanan yatay bolme metinlerini temizle
+      if(parent && siblings.length >= 4 && idx !== -1 && !txt.includes(":") && /(?:YAKLAŞIK|ECMWF CANLI|ECMWF Canlı|Yaklaşık)/i.test(txt)){
+        el.textContent = "";
+        parent.style.background = sc.grad;
+        parent.style.height = "12px";
+        parent.style.borderRadius = "6px";
+        parent.style.overflow = "hidden";
+        continue;
+      }
+
       if(txt.endsWith(": —") || txt.endsWith(": -") || txt === "—" || txt === "-" || /(?:YAKLAŞIK|ECMWF CANLI|ECMWF Canlı|Yaklaşık)/i.test(txt)){
-        var parent = el.parentElement;
-        var siblings = parent ? Array.prototype.filter.call(parent.children, function(c){ return c.children.length === 0; }) : [];
-        var idx = siblings.indexOf(el);
-        if(parent && siblings.length >= 4 && idx !== -1 && !txt.includes(":")){
-          var tArr = sc.ticks;
-          var tIdx = Math.min(tArr.length - 1, Math.round((idx / Math.max(1, siblings.length - 1)) * (tArr.length - 1)));
-          el.textContent = tArr[tIdx];
+        if(txt === "—" || txt === "-"){
+          el.textContent = label + ": " + displayVal;
+        } else if(txt.includes(":")){
+          var head = txt.split(":")[0].trim() || label;
+          el.textContent = head + ": " + displayVal;
         } else {
-          if(txt === "—" || txt === "-"){
-            el.textContent = label + ": " + displayVal;
-          } else if(txt.includes(":")){
-            var head = txt.split(":")[0].trim() || label;
-            el.textContent = head + ": " + displayVal;
-          } else {
-            el.textContent = displayVal;
-          }
+          el.textContent = displayVal;
         }
       }
     }
@@ -7168,7 +7181,7 @@
       );
       if(liveVal !== null){
         lastKey = key;
-        writeDisplay(label, liveVal, "ECMWF Canlı", sc);
+        applySingleBarAndReadout(label, liveVal, "ECMWF Canlı", sc);
         return;
       }
       var fcVal = await tryFetchNumber(
@@ -7177,12 +7190,12 @@
       );
       if(fcVal !== null){
         lastKey = key;
-        writeDisplay(label, fcVal, "ECMWF Canlı", sc);
+        applySingleBarAndReadout(label, fcVal, "ECMWF Canlı", sc);
         return;
       }
       var approx = realisticApprox(c.lat, c.lon, label, sc);
       lastKey = key;
-      writeDisplay(label, approx, "Yaklaşık", sc);
+      applySingleBarAndReadout(label, approx, "Yaklaşık", sc);
     }finally{
       inflight = false;
     }
