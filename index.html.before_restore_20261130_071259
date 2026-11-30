@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EkenWeather Live</title>
+  <style>
+    :root {
+      --ew-bg: #0b1120;
+      --ew-panel: rgba(15, 23, 42, 0.9);
+      --ew-border: rgba(148, 163, 184, 0.25);
+      --ew-text: #f8fafc;
+      --ew-muted: #94a3b8;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: var(--ew-bg);
+      color: var(--ew-text);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      overflow: hidden;
+    }
+    #ew-app { position: relative; width: 100%; height: 100%; }
+    #ew-topbar {
+      position: fixed;
+      top: 12px;
+      left: 12px;
+      z-index: 40;
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      padding: 8px 12px;
+      border-radius: 10px;
+      background: var(--ew-panel);
+      border: 1px solid var(--ew-border);
+      backdrop-filter: blur(8px);
+      font-size: 12px;
+    }
+    #ew-topbar select, #ew-topbar button {
+      background: rgba(30, 41, 59, 0.95);
+      color: var(--ew-text);
+      border: 1px solid var(--ew-border);
+      border-radius: 6px;
+      padding: 5px 8px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    #ew-status { color: var(--ew-muted); font-size: 11px; }
+    #ew-panel {
+      position: fixed;
+      top: 12px;
+      right: 12px;
+      z-index: 40;
+      width: 260px;
+      padding: 12px;
+      border-radius: 10px;
+      background: var(--ew-panel);
+      border: 1px solid var(--ew-border);
+      backdrop-filter: blur(8px);
+      font-size: 12px;
+    }
+    #ew-panel .ew-row {
+      display: flex;
+      justify-content: space-between;
+      margin-top: 6px;
+      gap: 8px;
+    }
+    #ew-cbar-wrap {
+      position: fixed;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 40;
+      width: min(440px, calc(100vw - 32px));
+      padding: 8px 12px;
+      border-radius: 10px;
+      background: var(--ew-panel);
+      border: 1px solid var(--ew-border);
+      backdrop-filter: blur(8px);
+    }
+    #ew-cbar-bar {
+      height: 10px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #2563eb, #06b6d4, #22c55e, #eab308, #ef4444);
+      margin: 6px 0;
+    }
+    #ew-cbar-labels {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--ew-muted);
+    }
+  </style>
+</head>
+<body>
+  <div id="ew-app">
+    <div id="ew-topbar">
+      <strong>EkenWeather</strong>
+      <select id="ew-var-select" aria-label="Meteorolojik Değişken">
+        <option value="temperature_2m">2m Sıcaklık [°C]</option>
+        <option value="relative_humidity_2m">2m Bağıl Nem [%]</option>
+        <option value="wind_speed_10m">10m Rüzgar [km/s]</option>
+        <option value="surface_pressure">Yüzey Basıncı [hPa]</option>
+      </select>
+      <button type="button" id="ew-refresh-btn">Yenile</button>
+      <span id="ew-status">Hazır</span>
+    </div>
+
+    <aside id="ew-panel">
+      <div><strong>Konum &amp; Değer</strong></div>
+      <div class="ew-row"><span>Koordinat:</span><span id="ew-coord">41.0082°N, 28.9784°E</span></div>
+      <div class="ew-row"><span>Bölge:</span><span id="ew-place">İstanbul, TR</span></div>
+      <div class="ew-row"><span>Değişken:</span><span id="ew-var-label">2m Sıcaklık [°C]</span></div>
+      <div class="ew-row"><span>Değer:</span><strong id="ew-val">—</strong></div>
+    </aside>
+
+    <div id="ew-cbar-wrap">
+      <div id="ew-cbar-title" style="font-size:11px;font-weight:600;">2m Sıcaklık [°C]</div>
+      <div id="ew-cbar-bar"></div>
+      <div id="ew-cbar-labels">
+        <span id="ew-cbar-min">-5°C</span>
+        <span id="ew-cbar-mid">15°C</span>
+        <span id="ew-cbar-max">35°C</span>
+      </div>
+    </div>
+  </div>
+
+  <script id="ew-clean-core">
+  (function () {
+    "use strict";
+    if (!window.__ewSingleFetchInstalled && typeof window.fetch === "function") {
+      window.__ewSingleFetchInstalled = true;
+      const nativeFetch = window.fetch.bind(window);
+      const cache = new Map();
+      const TTL_MS = 60000;
+
+      window.fetch = async function (input, init) {
+        const url = typeof input === "string" ? input : (input && input.url) || "";
+        const method = ((init && init.method) || (input && input.method) || "GET").toUpperCase();
+
+        if (url.includes("/api/overpass") || url.includes("overpass-api.de")) {
+          return new Response(JSON.stringify({ elements: [] }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" }
+          });
+        }
+
+        const cacheKey = method === "GET" ? url : null;
+        if (cacheKey && cache.has(cacheKey)) {
+          const entry = cache.get(cacheKey);
+          if (Date.now() - entry.ts < TTL_MS) {
+            return entry.resp.clone();
+          }
+          cache.delete(cacheKey);
+        }
+
+        try {
+          const resp = await nativeFetch(input, init);
+          if (cacheKey && resp.ok) {
+            cache.set(cacheKey, { ts: Date.now(), resp: resp.clone() });
+          }
+          return resp;
+        } catch (err) {
+          return new Response(JSON.stringify({ error: "network_fallback", message: String(err) }), {
+            status: 503,
+            headers: { "Content-Type": "application/json" }
+          });
+        }
+      };
+    }
+
+    const VAR_META = {
+      temperature_2m: { label: "2m Sıcaklık [°C]", unit: "°C", min: -5, mid: 15, max: 35 },
+      relative_humidity_2m: { label: "2m Bağıl Nem [%]", unit: "%", min: 10, mid: 55, max: 100 },
+      wind_speed_10m: { label: "10m Rüzgar [km/s]", unit: "km/s", min: 0, mid: 35, max: 70 },
+      surface_pressure: { label: "Yüzey Basıncı [hPa]", unit: "hPa", min: 980, mid: 1015, max: 1050 }
+    };
+
+    const state = { lat: 41.0082, lon: 28.9784, variable: "temperature_2m" };
+
+    const elVarSelect = document.getElementById("ew-var-select");
+    const elRefreshBtn = document.getElementById("ew-refresh-btn");
+    const elStatus = document.getElementById("ew-status");
+    const elCoord = document.getElementById("ew-coord");
+    const elVarLabel = document.getElementById("ew-var-label");
+    const elVal = document.getElementById("ew-val");
+    const elCbarTitle = document.getElementById("ew-cbar-title");
+    const elCbarMin = document.getElementById("ew-cbar-min");
+    const elCbarMid = document.getElementById("ew-cbar-mid");
+    const elCbarMax = document.getElementById("ew-cbar-max");
+
+    function updateCbarAndLabels() {
+      const meta = VAR_META[state.variable] || VAR_META.temperature_2m;
+      elVarLabel.textContent = meta.label;
+      elCbarTitle.textContent = meta.label;
+      elCbarMin.textContent = `${meta.min}${meta.unit}`;
+      elCbarMid.textContent = `${meta.mid}${meta.unit}`;
+      elCbarMax.textContent = `${meta.max}${meta.unit}`;
+      elCoord.textContent = `${state.lat.toFixed(4)}°N, ${state.lon.toFixed(4)}°E`;
+    }
+
+    async function loadWeather() {
+      const meta = VAR_META[state.variable] || VAR_META.temperature_2m;
+      updateCbarAndLabels();
+      elStatus.textContent = "Yükleniyor...";
+
+      const url =
+        `https://api.open-meteo.com/v1/forecast` +
+        `?latitude=${encodeURIComponent(state.lat)}` +
+        `&longitude=${encodeURIComponent(state.lon)}` +
+        `&current=${encodeURIComponent(state.variable)}` +
+        `&timezone=auto`;
+
+      try {
+        const res = await fetch(url);
+        const data = await res.json();
+        const currentVal = data && data.current ? data.current[state.variable] : undefined;
+        if (typeof currentVal === "number" && Number.isFinite(currentVal)) {
+          elVal.textContent = `${currentVal.toFixed(1)} ${meta.unit}`;
+          elStatus.textContent = "Güncel";
+        } else {
+          elVal.textContent = "Veri yok";
+          elStatus.textContent = "Eksik yanıt";
+        }
+      } catch (_) {
+        elVal.textContent = "—";
+        elStatus.textContent = "Bağlantı hatası";
+      }
+    }
+
+    elVarSelect.addEventListener("change", (e) => {
+      state.variable = e.target.value;
+      loadWeather();
+    });
+    elRefreshBtn.addEventListener("click", () => loadWeather());
+    loadWeather();
+  })();
+  </script>
+</body>
+</html>
