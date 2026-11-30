@@ -5507,5 +5507,157 @@
   setTimeout(applyFixes, 800);
 })();
 </script>
+<script id="ew-ui-layout-restore">
+(function () {
+  function ensureTopBrandAndMusic() {
+    let topBar = document.getElementById("ew-top-brand-bar");
+    if (!topBar) {
+      topBar = document.createElement("div");
+      topBar.id = "ew-top-brand-bar";
+      topBar.style.cssText =
+        "position:fixed;top:10px;left:12px;z-index:1100;display:flex;align-items:center;gap:8px;pointer-events:auto;";
+      topBar.innerHTML = `
+        <div id="ew-logo-badge" style="display:flex;align-items:center;gap:6px;padding:6px 10px;border-radius:8px;background:rgba(15,23,42,0.92);color:#f8fafc;border:1px solid rgba(148,163,184,0.3);font-size:12px;font-weight:700;box-shadow:0 4px 12px rgba(0,0,0,0.25);">
+          <span>Eken Weather</span>
+        </div>
+        <button id="ew-music-btn" type="button" style="padding:6px 10px;border-radius:8px;background:rgba(30,41,59,0.92);color:#e2e8f0;border:1px solid rgba(148,163,184,0.3);font-size:11px;font-weight:600;cursor:pointer;">
+          ♪ Müzik
+        </button>
+      `;
+      document.body.appendChild(topBar);
+
+      const musicBtn = topBar.querySelector("#ew-music-btn");
+      if (musicBtn) {
+        musicBtn.addEventListener("click", () => {
+          const audio = document.querySelector("audio");
+          if (audio) {
+            if (audio.paused) audio.play().catch(() => {});
+            else audio.pause();
+          }
+        });
+      }
+    }
+    topBar.style.display = "flex";
+    topBar.style.visibility = "visible";
+    topBar.style.opacity = "1";
+  }
+
+  function ensureZoomControlsVisible() {
+    const map = window.__ewMap || window.map;
+    if (map && typeof L !== "undefined" && L.control && L.control.zoom) {
+      const hasZoom = document.querySelector(".leaflet-control-zoom");
+      if (!hasZoom) {
+        L.control.zoom({ position: "topleft" }).addTo(map);
+      }
+    }
+    document.querySelectorAll(".leaflet-control-zoom, .leaflet-control-zoom a").forEach((el) => {
+      el.style.display = el.tagName === "A" ? "flex" : "block";
+      el.style.visibility = "visible";
+      el.style.opacity = "1";
+    });
+  }
+
+  function ensureLeftColorbar() {
+    let leftCbar = document.getElementById("ew-left-cbar");
+    if (!leftCbar) {
+      leftCbar = document.createElement("div");
+      leftCbar.id = "ew-left-cbar";
+      leftCbar.style.cssText =
+        "position:fixed;left:14px;bottom:14px;z-index:1050;width:240px;padding:8px 10px;border-radius:10px;background:rgba(15,23,42,0.9);color:#f8fafc;border:1px solid rgba(148,163,184,0.28);font-size:11px;box-shadow:0 6px 18px rgba(0,0,0,0.3);pointer-events:none;";
+      leftCbar.innerHTML = `
+        <div style="display:flex;justify-content:space-between;margin-bottom:4px;font-weight:600;">
+          <span>-10 °C</span>
+          <span>15 °C</span>
+          <span>40 °C</span>
+        </div>
+        <div style="height:10px;border-radius:6px;background:linear-gradient(90deg,#2c42a8 0%,#1c98d6 25%,#2eb85c 50%,#f2b622 75%,#d63027 100%);"></div>
+      `;
+      document.body.appendChild(leftCbar);
+    }
+    leftCbar.style.display = "block";
+    leftCbar.style.visibility = "visible";
+    leftCbar.style.opacity = "1";
+  }
+
+  function separateRightPanels() {
+    const rightBoxes = Array.from(document.querySelectorAll("div, section, aside")).filter((el) => {
+      if (el.id === "map" || el.id === "ew-left-cbar" || el.id === "ew-top-brand-bar" || (el.closest && el.closest("#map, .leaflet-control-container"))) {
+        return false;
+      }
+      const r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+      const cs = getComputedStyle(el);
+      return r && r.left > window.innerWidth * 0.65 && (cs.position === "fixed" || cs.position === "absolute");
+    });
+
+    const locPanels = rightBoxes.filter((el) => {
+      const t = (el.innerText || "").toUpperCase();
+      return t.includes("KONUM PANELİ") || t.includes("SEMT/MAHALLE");
+    });
+
+    if (locPanels.length > 1) {
+      locPanels.sort((a, b) => (b.innerText || "").length - (a.innerText || "").length);
+      for (let i = 1; i < locPanels.length; i++) {
+        locPanels[i].remove();
+      }
+    }
+
+    const activeLoc = locPanels[0];
+    if (activeLoc) {
+      activeLoc.style.top = "14px";
+      activeLoc.style.right = "14px";
+      activeLoc.style.left = "auto";
+      activeLoc.style.bottom = "auto";
+      activeLoc.style.zIndex = "1060";
+    }
+
+    rightBoxes.forEach((el) => {
+      if (el === activeLoc) return;
+      const t = (el.innerText || "").toUpperCase();
+      if (t.includes("SEÇİLİ DEĞİŞKEN") || t.includes("SICAKLIK [TEMPERATURE_2M]")) {
+        el.style.top = "190px";
+        el.style.right = "14px";
+        el.style.left = "auto";
+        el.style.bottom = "auto";
+        el.style.zIndex = "1055";
+      }
+    });
+  }
+
+  function fixBottomColorbarCoords() {
+    document.querySelectorAll("div, span, b, strong, small").forEach((el) => {
+      if (el.id === "map" || (el.closest && el.closest("#map"))) return;
+      const t = (el.textContent || "").trim();
+      if (t.includes("°N") || t.includes("°S") || /,\s*-?\d+\.\d+°[EW]/.test(t) || /^\s*-?\s*[NS],\s*-?\d+\.\d+°[EW]/i.test(t)) {
+        el.style.overflow = "visible";
+        el.style.textOverflow = "clip";
+        el.style.whiteSpace = "nowrap";
+        el.style.maxWidth = "none";
+        el.style.minWidth = "max-content";
+        el.style.flexShrink = "0";
+        if (el.parentElement) {
+          el.parentElement.style.overflow = "visible";
+          el.parentElement.style.gap = "8px";
+        }
+      }
+    });
+  }
+
+  function applyLayoutRestore() {
+    ensureTopBrandAndMusic();
+    ensureZoomControlsVisible();
+    ensureLeftColorbar();
+    separateRightPanels();
+    fixBottomColorbarCoords();
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", applyLayoutRestore);
+  } else {
+    applyLayoutRestore();
+  }
+  setTimeout(applyLayoutRestore, 250);
+  setTimeout(applyLayoutRestore, 800);
+})();
+</script>
 </body>
 </html>
