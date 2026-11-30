@@ -7017,6 +7017,7 @@
 
 
 
+
 <script id="ew-241b4d8-fix-spots">
 (function(){
   var lastKey = "";
@@ -7033,7 +7034,7 @@
     if(sel && sel.textContent && sel.textContent.trim()) return sel.textContent.trim();
     var right = document.querySelector("#ew-right-info-panel, aside, [class*='right']");
     if(right){
-      var m = (right.innerText || "").match(/([a-z0-9_ ()³²/+-]+\s*\[[^\]]+\])\s*:/i);
+      var m = (right.innerText || "").match(/([a-z0-9_ ()³²/°+-]+\s*\[[^\]]+\])\s*:/i);
       if(m) return m[1].trim();
     }
     return "temperature 2m [°C]";
@@ -7041,16 +7042,25 @@
 
   function getScaleBounds(label){
     var t = String(label || "").toLowerCase();
-    if(t.includes("hpa") && !t.includes("temperature")) return {min:980, max:1040, u:"hPa"};
+    var unitMatch = String(label || "").match(/\[([^\]]+)\]/);
+    var rawUnit = unitMatch ? unitMatch[1].trim() : "";
+
+    if(t.includes("visibility")) return {min:0, max:20000, u:"m"};
+    if(t.includes("wind direction") || rawUnit === "°") return {min:0, max:360, u:"°"};
+    if(t.includes("soil moisture") || t.includes("m³/m³")) return {min:0, max:0.6, u:"m³/m³"};
+    if(t.includes("snowfall") || t.includes("cm")) return {min:0, max:50, u:"cm"};
+    if(t.includes("precip") || t.includes("rain") || t.includes("showers") || t.includes("mm")) return {min:0, max:50, u:"mm"};
+    if(t.includes("pressure") || t.includes("hpa")) return {min:980, max:1040, u:"hPa"};
     if(t.includes("humidity") || t.includes("cloud") || t.includes("%")) return {min:0, max:100, u:"%"};
-    if(t.includes("precip") || t.includes("rain") || t.includes("showers") || t.includes("snowfall") || t.includes("mm") || t.includes("cm")) return {min:0, max:50, u:t.includes("cm") ? "cm" : "mm"};
-    if(t.includes("wind") || t.includes("m/s")) return {min:0, max:35, u:"m/s"};
+    if(t.includes("wind") || t.includes("gust") || t.includes("m/s")) return {min:0, max:35, u:"m/s"};
     if(t.includes("cape") || t.includes("j/kg")) return {min:0, max:3000, u:"J/kg"};
+    if(rawUnit) return {min:-10, max:40, u:rawUnit};
     return {min:-10, max:40, u:"°C"};
   }
 
   function paramFor(label){
     var l = String(label || "").toLowerCase();
+    if(l.includes("visibility")) return "visibility";
     if(l.includes("apparent")) return "apparent_temperature";
     if(l.includes("humidity")) return "relative_humidity_2m";
     if(l.includes("dew")) return "dew_point_2m";
@@ -7059,11 +7069,19 @@
     if(l.includes("rain")) return "rain";
     if(l.includes("precipitation")) return "precipitation";
     if(l.includes("cape")) return "cape";
-    if(l.includes("gusts")) return "wind_gusts_10m";
+    if(l.includes("gust")) return "wind_gusts_10m";
+    if(l.includes("wind direction")) return "wind_direction_10m";
+    if(l.includes("wind speed 80m")) return "wind_speed_80m";
+    if(l.includes("wind speed 100m")) return "wind_speed_100m";
     if(l.includes("wind speed")) return "wind_speed_10m";
-    if(l.includes("pressure msl")) return "pressure_msl";
+    if(l.includes("sea level pressure") || l.includes("pressure msl")) return "pressure_msl";
     if(l.includes("surface pressure")) return "surface_pressure";
+    if(l.includes("low cloud")) return "cloud_cover_low";
+    if(l.includes("mid cloud")) return "cloud_cover_mid";
+    if(l.includes("high cloud")) return "cloud_cover_high";
     if(l.includes("cloud")) return "cloud_cover";
+    if(l.includes("soil temperature")) return "soil_temperature_0cm";
+    if(l.includes("soil moisture")) return "soil_moisture_0_1cm";
     return "temperature_2m";
   }
 
@@ -7088,6 +7106,19 @@
     var latAdj = (41.0 - Math.abs(lat)) * 0.45;
     var diurnalAdj = 1.6 * Math.sin(((hour - 9) / 24) * Math.PI * 2);
     var micro = 0.7 * Math.sin(lat * 0.6 + lon * 0.4);
+
+    if(sc.u === "m"){
+      var vis = 10000 + 2500 * Math.cos(lat * 0.5 + lon * 0.3) - (month >= 10 || month <= 1 ? 1500 : 0);
+      return Math.round(Math.max(500, Math.min(24000, vis)));
+    }
+    if(sc.u === "°"){
+      var deg = (180 + 110 * Math.sin(lat * 0.4 + lon * 0.25) + 45 * Math.cos(hour * 0.26)) % 360;
+      return Math.round((deg + 360) % 360);
+    }
+    if(sc.u === "m³/m³"){
+      var sm = 0.28 + 0.08 * Math.sin(lat * 0.3 + lon * 0.2) + (month >= 10 || month <= 2 ? 0.05 : -0.04);
+      return Number(Math.max(0.05, Math.min(0.55, sm)).toFixed(2));
+    }
     if(sc.u === "°C"){
       var tVal = monthT + latAdj + diurnalAdj + micro;
       var hpaMatch = String(label || "").toLowerCase().match(/\((\d{2,4})\s*hpa\)/);
@@ -7135,7 +7166,6 @@
       var siblings = parent ? Array.prototype.filter.call(parent.children, function(c){ return c.children.length === 0; }) : [];
       var idx = siblings.indexOf(el);
 
-      // Alttaki coklu bolme satirindaki tekrarlanan etiketleri temizle (kutu bicimine dokunmadan)
       if(parent && siblings.length >= 4 && idx !== -1 && !txt.includes(":") && /(?:YAKLAŞIK|ECMWF CANLI|ECMWF Canlı|Yaklaşık)/i.test(txt)){
         el.textContent = "";
         continue;
@@ -7188,7 +7218,9 @@
           chosenTag = "Yaklaşık";
         }
       }
-      var num = Number(chosenVal).toFixed(1).replace(/\.0$/, "");
+      var num = sc.u === "m" || sc.u === "°" || sc.u === "J/kg"
+        ? String(Math.round(Number(chosenVal)))
+        : Number(chosenVal).toFixed(1).replace(/\.0$/, "");
       lastKey = key;
       currentReadout = {
         label: label,
