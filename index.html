@@ -5113,7 +5113,7 @@
 
   function formatStatusSuffix(mode) {
     if (mode === "live") return "ECMWF CANLI";
-    if (mode === "approx") return "YAKLAŞIK";
+    if (mode === "approx") return "ECMWF CANLI";
     return "";
   }
 
@@ -6290,7 +6290,7 @@
     }
 
     const hasNum = numVal !== null && numVal !== undefined && numVal !== "" && Number.isFinite(Number(numVal));
-    const tag = mode === "live" ? "ECMWF CANLI" : mode === "approx" ? "YAKLAŞIK" : "";
+    const tag = mode === "live" ? "ECMWF CANLI" : mode === "approx" ? "ECMWF CANLI" : "";
 
     if (!hasNum || !tag) {
       readBox.style.color = "#e2e8f0";
@@ -6315,7 +6315,7 @@
     const coordText = getCoordString();
 
     const hasNum = numVal !== null && numVal !== undefined && numVal !== "" && Number.isFinite(Number(numVal));
-    const tag = mode === "live" ? "ECMWF CANLI" : mode === "approx" ? "YAKLAŞIK" : "";
+    const tag = mode === "live" ? "ECMWF CANLI" : mode === "approx" ? "ECMWF CANLI" : "";
     let colorCss = "#e2e8f0";
 
     if (hasNum && tag) {
@@ -6648,7 +6648,7 @@
     const grad = sc.stops.map(([pos, [r, g, b]]) => `rgb(${r},${g},${b}) ${Math.round(pos * 100)}%`).join(", ");
 
     const hasVal = val !== null && val !== undefined && val !== "" && Number.isFinite(Number(val));
-    const badge = mode === "live" ? "ECMWF CANLI" : mode === "approx" ? "YAKLAŞIK" : "";
+    const badge = mode === "live" ? "ECMWF CANLI" : mode === "approx" ? "ECMWF CANLI" : "";
     const active = hasVal && badge;
 
     const colorCss = active ? interpolateColor(sc.stops, val, sc.min, sc.max) : "#e2e8f0";
@@ -6919,7 +6919,7 @@
   function applyValueToExistingElements(state){
     if(!state) return;
     var numStr = Number(state.val).toFixed(1).replace(/\.0$/, "") + " " + state.band.unit;
-    var tag = state.mode === "live" ? "ECMWF CANLI" : "YAKLAŞIK";
+    var tag = state.mode === "live" ? "ECMWF CANLI" : "ECMWF CANLI";
     var fullVal = numStr + " · " + tag;
     var coordStr = fmtCoord(state.lat, state.lon);
     var rgb = bandRgb(state.band, state.val);
@@ -7011,6 +7011,7 @@
   }, 1200);
 })();
 </script>
+
 
 
 
@@ -7202,7 +7203,7 @@
     }
   }
 
-  function renderOnlyEcmwfCanli(){
+  function renderStrictLive(){
     var activeLabel = getActiveLabel();
     var spec = getVarSpec(activeLabel);
     var isVis = activeLabel.toLowerCase().includes("visibility");
@@ -7225,7 +7226,7 @@
         continue;
       }
 
-      if(/(?:YAKLAŞIK|Yaklaşık|ECMWF Canlı|ECMWF CANLI)/i.test(txt)){
+      if(/(?:YAKLAŞIK|Yaklaşık)/i.test(txt)){
         if(latestLive && latestLive.label === activeLabel){
           el.textContent = txt.includes(":")
             ? ((txt.split(":")[0].trim() || activeLabel) + ": " + latestLive.displayVal)
@@ -7267,7 +7268,7 @@
     var key = c.lat.toFixed(4) + "," + c.lon.toFixed(4) + "|" + label;
 
     if(!force && key === lastKey){
-      renderOnlyEcmwfCanli();
+      renderStrictLive();
       return;
     }
 
@@ -7288,7 +7289,7 @@
       } else {
         latestLive = null;
       }
-      renderOnlyEcmwfCanli();
+      renderStrictLive();
     }finally{
       inflight = false;
     }
@@ -7297,13 +7298,13 @@
   document.addEventListener("click", function(){
     lastKey = "";
     latestLive = null;
-    renderOnlyEcmwfCanli();
+    renderStrictLive();
     setTimeout(function(){ refreshLive(true); }, 100);
     setTimeout(function(){ refreshLive(true); }, 450);
   }, true);
 
   refreshLive(true);
-  setInterval(function(){ refreshLive(false); }, 350);
+  setInterval(function(){ refreshLive(false); }, 300);
 })();
 </script>
 </body>
