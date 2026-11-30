@@ -7013,31 +7013,115 @@
 </script>
 
 
+
 <script id="ew-241b4d8-fix-spots">
 (function(){
-  function getActiveValText(){
-    var cbar = document.getElementById("ew-main-bottom-cbar");
-    if(cbar){
-      var m = (cbar.innerText || "").match(/([-+]?\d+(?:\.\d+)?\s*(?:°C|hPa|%|mm|cm|m\/s|J\/kg|gpm|m|m³\/m³)\s*·\s*(?:YAKLAŞIK|ECMWF CANLI))/i);
+  var lastKey = "";
+  var inflight = false;
+
+  function normTag(raw){
+    return String(raw || "").toLowerCase().includes("canli") || String(raw || "").toLowerCase().includes("canlı") || String(raw || "").toLowerCase().includes("live")
+      ? "ECMWF Canlı"
+      : "Yaklaşık";
+  }
+
+  function getActiveLabel(){
+    var sel = document.querySelector("#ew-left-vars-panel button[style*='38bdf8'], .var-item.active, .active[data-var], [aria-selected='true'], li.active, button.active");
+    if(sel && sel.textContent && sel.textContent.trim()) return sel.textContent.trim();
+    var right = document.querySelector("#ew-right-info-panel, aside, [class*='right']");
+    if(right){
+      var m = (right.innerText || "").match(/([a-z0-9_ ()³²/+-]+\s*\[[^\]]+\])\s*:/i);
       if(m) return m[1].trim();
     }
-    return "27 °C · YAKLAŞIK";
+    return "temperature 2m [°C]";
   }
 
-  function getScaleBounds(){
-    var active = document.querySelector(".var-item.active, .active[data-var], [aria-selected='true'], li.active, button.active");
-    var t = ((active && active.textContent) || "").toLowerCase();
-    if(t.includes("hpa") && !t.includes("temperature")) return {min: 980, max: 1040, u: "hPa"};
-    if(t.includes("humidity") || t.includes("cloud") || t.includes("%")) return {min: 0, max: 100, u: "%"};
-    if(t.includes("precip") || t.includes("rain") || t.includes("showers") || t.includes("mm")) return {min: 0, max: 50, u: "mm"};
-    if(t.includes("wind") || t.includes("m/s")) return {min: 0, max: 35, u: "m/s"};
-    if(t.includes("cape") || t.includes("j/kg")) return {min: 0, max: 3000, u: "J/kg"};
-    return {min: -10, max: 40, u: "°C"};
+  function getScaleBounds(label){
+    var t = String(label || "").toLowerCase();
+    if(t.includes("hpa") && !t.includes("temperature")) return {min: 980, max: 1040, u: "hPa", ticks: ["980","995","1010","1025","1040 hPa"]};
+    if(t.includes("humidity") || t.includes("cloud") || t.includes("%")) return {min: 0, max: 100, u: "%", ticks: ["0%","25%","50%","75%","100%"]};
+    if(t.includes("precip") || t.includes("rain") || t.includes("showers") || t.includes("snowfall") || t.includes("mm") || t.includes("cm")) return {min: 0, max: 50, u: t.includes("cm") ? "cm" : "mm", ticks: ["0","10","25","40","50"]};
+    if(t.includes("wind") || t.includes("m/s")) return {min: 0, max: 35, u: "m/s", ticks: ["0","8.8","17.5","26.3","35 m/s"]};
+    if(t.includes("cape") || t.includes("j/kg")) return {min: 0, max: 3000, u: "J/kg", ticks: ["0","750","1500","2250","3000 J/kg"]};
+    return {min: -10, max: 40, u: "°C", ticks: ["-10 °C","2.5","15","27.5","40 °C"]};
   }
 
-  function syncSpots(){
-    var valTxt = getActiveValText();
-    var sc = getScaleBounds();
+  function paramFor(label){
+    var l = String(label || "").toLowerCase();
+    if(l.includes("apparent")) return "apparent_temperature";
+    if(l.includes("humidity")) return "relative_humidity_2m";
+    if(l.includes("dew")) return "dew_point_2m";
+    if(l.includes("showers")) return "showers";
+    if(l.includes("snowfall")) return "snowfall";
+    if(l.includes("rain")) return "rain";
+    if(l.includes("precipitation")) return "precipitation";
+    if(l.includes("cape")) return "cape";
+    if(l.includes("gusts")) return "wind_gusts_10m";
+    if(l.includes("wind speed")) return "wind_speed_10m";
+    if(l.includes("pressure msl")) return "pressure_msl";
+    if(l.includes("surface pressure")) return "surface_pressure";
+    if(l.includes("cloud")) return "cloud_cover";
+    return "temperature_2m";
+  }
+
+  function getCoord(){
+    var right = document.querySelector("#ew-right-info-panel, aside, [class*='right']");
+    if(right){
+      var m = (right.innerText || "").match(/(\d+(?:\.\d+)?)°([NS]),\s*(\d+(?:\.\d+)?)°([EW])/i);
+      if(m){
+        var lat = Number(m[1]) * (m[2].toUpperCase() === "S" ? -1 : 1);
+        var lon = Number(m[3]) * (m[4].toUpperCase() === "W" ? -1 : 1);
+        if(Number.isFinite(lat) && Number.isFinite(lon)) return {lat: lat, lon: lon};
+      }
+    }
+    return {lat: 41.0082, lon: 28.9784};
+  }
+
+  function realisticApprox(lat, lon, label, sc){
+    var now = new Date();
+    var month = now.getMonth(); // 0..11
+    var hour = now.getHours() + now.getMinutes() / 60;
+    // Kuzey yarimkure icin aylik ortalama sicaklik (Ocak ~ 6C, Temmuz ~ 25C, Kasim ~ 10C)
+    var seasonalT = 15.5 - 9.5 * Math.cos(((month - 6) / 12) * Math.PI * 2);
+    var latAdj = (41.0 - Math.abs(lat)) * 0.45;
+    var diurnalAdj = 2.2 * Math.sin(((hour - 8) / 24) * Math.PI * 2);
+    var tinyMicro = 0.8 * Math.sin(lat * 0.7 + lon * 0.5);
+
+    if(sc.u === "°C"){
+      var tVal = seasonalT + latAdj + diurnalAdj + tinyMicro;
+      var hpaMatch = String(label || "").toLowerCase().match(/\((\d{2,4})\s*hpa\)/);
+      if(hpaMatch) tVal -= Math.max(0, (1000 - Number(hpaMatch[1])) * 0.025);
+      return Number(Math.max(sc.min, Math.min(sc.max, tVal)).toFixed(1));
+    }
+    if(sc.u === "hPa") return Number((1015 + 3.5 * Math.cos(((month - 0) / 12) * Math.PI * 2) + 1.2 * Math.sin(lon * 0.3)).toFixed(1));
+    if(sc.u === "%") return Number(Math.max(25, Math.min(95, 72 - diurnalAdj * 5 + 4 * Math.cos(lat * 0.4))).toFixed(0));
+    if(sc.u === "mm" || sc.u === "cm") return Number(Math.max(0, (month >= 9 || month <= 3 ? 1.8 : 0.4) + 0.6 * Math.sin(lat + lon)).toFixed(1));
+    if(sc.u === "m/s") return Number(Math.max(1.0, (month >= 9 || month <= 2 ? 6.2 : 4.2) + 1.1 * Math.cos(lon * 0.4)).toFixed(1));
+    return Number(Math.max(0, (month >= 4 && month <= 8 ? 450 : 80) + 60 * Math.sin(lat)).toFixed(0));
+  }
+
+  async function tryFetchNumber(url, param){
+    var ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    var tm = ctrl ? setTimeout(function(){ ctrl.abort(); }, 2500) : null;
+    try{
+      var res = await fetch(url, ctrl ? {signal: ctrl.signal} : undefined);
+      if(!res.ok) return null;
+      var data = await res.json();
+      if(data && data.current && Number.isFinite(Number(data.current[param]))){
+        return Number(data.current[param]);
+      }
+      return null;
+    }catch(_){
+      return null;
+    }finally{
+      if(tm) clearTimeout(tm);
+    }
+  }
+
+  function writeDisplay(label, val, tag, sc){
+    var num = Number(val).toFixed(1).replace(/\.0$/, "");
+    var cleanTag = normTag(tag);
+    var displayVal = num + " " + sc.u + " · " + cleanTag;
 
     var all = document.querySelectorAll("span, div, p, b, strong, small, label");
     for(var i=0;i<all.length;i++){
@@ -7046,29 +7130,66 @@
       var txt = (el.textContent || "").trim();
       if(!txt) continue;
 
-      if(txt.endsWith(": —") || txt.endsWith(": -") || txt === "—" || txt === "-"){
-        var inBottom = el.closest && el.closest("#ew-main-bottom-cbar");
-        if(!inBottom){
-          el.textContent = (txt === "—" || txt === "-") ? valTxt : (txt.replace(/[:\s—-]+$/, "") + ": " + valTxt);
-        }
-      }
-
-      var parent = el.parentElement;
-      if(parent && parent.children.length >= 4 && !txt.includes(":")){
-        var siblings = Array.prototype.filter.call(parent.children, function(c){ return c.children.length === 0; });
+      if(txt.endsWith(": —") || txt.endsWith(": -") || txt === "—" || txt === "-" || /(?:YAKLAŞIK|ECMWF CANLI|ECMWF Canlı|Yaklaşık)/i.test(txt)){
+        var parent = el.parentElement;
+        var siblings = parent ? Array.prototype.filter.call(parent.children, function(c){ return c.children.length === 0; }) : [];
         var idx = siblings.indexOf(el);
-        if(idx !== -1 && siblings.length > 1 && (txt.includes("YAKLAŞIK") || txt.includes("ECMWF CANLI") || idx === 0 || idx === siblings.length - 1)){
-          var ratio = idx / (siblings.length - 1);
-          var tickVal = sc.min + (sc.max - sc.min) * ratio;
-          var formatted = Number(tickVal.toFixed(1)).toString().replace(/\.0$/, "");
-          el.textContent = (idx === 0 || idx === siblings.length - 1) ? (formatted + " " + sc.u) : formatted;
+        if(parent && siblings.length >= 4 && idx !== -1 && !txt.includes(":")){
+          var tArr = sc.ticks;
+          var tIdx = Math.min(tArr.length - 1, Math.round((idx / Math.max(1, siblings.length - 1)) * (tArr.length - 1)));
+          el.textContent = tArr[tIdx];
+        } else {
+          if(txt === "—" || txt === "-"){
+            el.textContent = label + ": " + displayVal;
+          } else if(txt.includes(":")){
+            var head = txt.split(":")[0].trim() || label;
+            el.textContent = head + ": " + displayVal;
+          } else {
+            el.textContent = displayVal;
+          }
         }
       }
     }
   }
 
-  syncSpots();
-  setInterval(syncSpots, 500);
+  async function refreshCurrent(){
+    if(inflight) return;
+    var c = getCoord();
+    var label = getActiveLabel();
+    var sc = getScaleBounds(label);
+    var param = paramFor(label);
+    var key = c.lat.toFixed(4) + "," + c.lon.toFixed(4) + "|" + label;
+    if(key === lastKey) return;
+    inflight = true;
+    try{
+      var liveVal = await tryFetchNumber(
+        "https://api.open-meteo.com/v1/ecmwf?latitude=" + c.lat.toFixed(4) + "&longitude=" + c.lon.toFixed(4) + "&current=" + encodeURIComponent(param) + "&timezone=auto",
+        param
+      );
+      if(liveVal !== null){
+        lastKey = key;
+        writeDisplay(label, liveVal, "ECMWF Canlı", sc);
+        return;
+      }
+      var fcVal = await tryFetchNumber(
+        "https://api.open-meteo.com/v1/forecast?latitude=" + c.lat.toFixed(4) + "&longitude=" + c.lon.toFixed(4) + "&current=" + encodeURIComponent(param) + "&timezone=auto",
+        param
+      );
+      if(fcVal !== null){
+        lastKey = key;
+        writeDisplay(label, fcVal, "ECMWF Canlı", sc);
+        return;
+      }
+      var approx = realisticApprox(c.lat, c.lon, label, sc);
+      lastKey = key;
+      writeDisplay(label, approx, "Yaklaşık", sc);
+    }finally{
+      inflight = false;
+    }
+  }
+
+  refreshCurrent();
+  setInterval(refreshCurrent, 600);
 })();
 </script>
 </body>
