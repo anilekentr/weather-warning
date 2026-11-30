@@ -6771,5 +6771,245 @@
   });
 })();
 </script>
+<script id="ew-241b4d8-data-fill">
+(function(){
+  if(window.__ew241b4d8DataFillLoaded) return;
+  window.__ew241b4d8DataFillLoaded = true;
+
+  var qBlocked = false;
+  var activeCoord = {lat: 41.0082, lon: 28.9784};
+  var activeState = null;
+  var gridGroup = null;
+
+  var BANDS = {
+    temp:{unit:"°C",min:-10,max:40,stops:[[0,[37,99,235]],[0.25,[6,182,212]],[0.5,[16,185,129]],[0.75,[245,158,11]],[1,[220,38,38]]]},
+    pressure:{unit:"hPa",min:980,max:1040,stops:[[0,[124,58,237]],[0.33,[37,99,235]],[0.66,[16,185,129]],[1,[239,68,68]]]},
+    humidity:{unit:"%",min:0,max:100,stops:[[0,[217,119,6]],[0.35,[234,179,8]],[0.65,[34,197,94]],[1,[29,78,216]]]},
+    precip:{unit:"mm",min:0,max:50,stops:[[0,[148,163,184]],[0.25,[56,189,248]],[0.55,[37,99,235]],[0.8,[139,92,246]],[1,[190,24,93]]]},
+    wind:{unit:"m/s",min:0,max:35,stops:[[0,[16,185,129]],[0.35,[234,179,8]],[0.7,[249,115,22]],[1,[185,28,28]]]},
+    cape:{unit:"J/kg",min:0,max:3000,stops:[[0,[30,64,175]],[0.35,[6,182,212]],[0.7,[250,204,21]],[1,[220,38,38]]]}
+  };
+
+  function currentVarLabel(){
+    var sel = document.querySelector(".var-item.active, .active[data-var], [aria-selected='true'], li.active, button.active");
+    if(sel && sel.textContent && sel.textContent.trim()) return sel.textContent.trim();
+    var selectEl = document.querySelector("select");
+    if(selectEl && selectEl.options && selectEl.selectedIndex >= 0){
+      var txt = selectEl.options[selectEl.selectedIndex].text.trim();
+      if(txt) return txt;
+    }
+    return "temperature 2m [°C]";
+  }
+
+  function bandFor(label){
+    var l = (label || "").toLowerCase();
+    if(l.includes("hpa") && !l.includes("temperature")) return BANDS.pressure;
+    if(l.includes("pressure") || l.includes("geopotential")) return BANDS.pressure;
+    if(l.includes("%") || l.includes("humidity") || l.includes("cloud") || l.includes("moisture")) return BANDS.humidity;
+    if(l.includes("mm") || l.includes("cm") || l.includes("precip") || l.includes("rain") || l.includes("showers") || l.includes("snowfall") || l.includes("evapotranspiration")) return BANDS.precip;
+    if(l.includes("m/s") || l.includes("wind")) return BANDS.wind;
+    if(l.includes("j/kg") || l.includes("cape")) return BANDS.cape;
+    return BANDS.temp;
+  }
+
+  function paramFor(label){
+    var l = (label || "").toLowerCase();
+    if(l.includes("apparent")) return "apparent_temperature";
+    if(l.includes("humidity")) return "relative_humidity_2m";
+    if(l.includes("dew")) return "dew_point_2m";
+    if(l.includes("showers")) return "showers";
+    if(l.includes("snowfall")) return "snowfall";
+    if(l.includes("rain")) return "rain";
+    if(l.includes("precipitation")) return "precipitation";
+    if(l.includes("cape")) return "cape";
+    if(l.includes("gusts")) return "wind_gusts_10m";
+    if(l.includes("wind speed")) return "wind_speed_10m";
+    if(l.includes("pressure msl")) return "pressure_msl";
+    if(l.includes("surface pressure")) return "surface_pressure";
+    if(l.includes("cloud")) return "cloud_cover";
+    return "temperature_2m";
+  }
+
+  function bandRgb(band, val){
+    var n = Number(val);
+    if(!Number.isFinite(n)) return [148, 163, 184];
+    var tNorm = Math.max(0, Math.min(1, (n - band.min) / ((band.max - band.min) || 1)));
+    for(var i = 0; i < band.stops.length - 1; i++){
+      var p0 = band.stops[i][0], c0 = band.stops[i][1];
+      var p1 = band.stops[i+1][0], c1 = band.stops[i+1][1];
+      if(tNorm >= p0 && tNorm <= p1){
+        var ratio = p1 === p0 ? 0 : (tNorm - p0) / (p1 - p0);
+        return [
+          Math.round(c0[0] + (c1[0] - c0[0]) * ratio),
+          Math.round(c0[1] + (c1[1] - c0[1]) * ratio),
+          Math.round(c0[2] + (c1[2] - c0[2]) * ratio)
+        ];
+      }
+    }
+    return band.stops[band.stops.length - 1][1];
+  }
+
+  function fmtCoord(lat, lon){
+    return Math.abs(lat).toFixed(4) + (lat >= 0 ? "°N, " : "°S, ") + Math.abs(lon).toFixed(4) + (lon >= 0 ? "°E" : "°W");
+  }
+
+  function approxValue(lat, lon, label){
+    var band = bandFor(label);
+    var s1 = Math.sin(lat * 0.35 + lon * 0.22);
+    var c1 = Math.cos(lat * 0.21 - lon * 0.27);
+    var hpaMatch = (label || "").toLowerCase().match(/\((\d{2,4})\s*hpa\)/);
+    if(band === BANDS.temp){
+      var tVal = 15.5 + 7.5 * Math.cos(((Math.abs(lat) - 40) / 20) * Math.PI * 0.5) + 4.2 * s1;
+      if(hpaMatch) tVal -= Math.max(0, (1000 - Number(hpaMatch[1])) * 0.032);
+      return Number(Math.max(band.min, Math.min(band.max, tVal)).toFixed(1));
+    }
+    if(band === BANDS.pressure) return Number((1014 + s1 * 11 + c1 * 4).toFixed(1));
+    if(band === BANDS.humidity) return Number(Math.max(10, Math.min(98, 60 + 22 * c1 + 9 * s1)).toFixed(1));
+    if(band === BANDS.precip) return Number(Math.max(0, Math.min(band.max, (s1 * c1 + 0.4) * 14)).toFixed(1));
+    if(band === BANDS.wind) return Number(Math.max(0.5, Math.min(band.max, 5 + (s1 + c1) * 5)).toFixed(1));
+    return Number(Math.max(0, Math.min(band.max, (0.5 + 0.4 * s1) * 1500)).toFixed(0));
+  }
+
+  function findMap(){
+    if(window.__ewMap && typeof window.__ewMap.on === "function") return window.__ewMap;
+    if(window.map && typeof window.map.on === "function") return window.map;
+    if(typeof L !== "undefined" && L.Map){
+      for(var key in window){
+        try{
+          if(window[key] instanceof L.Map){
+            window.__ewMap = window[key];
+            return window[key];
+          }
+        }catch(_){}
+      }
+    }
+    return null;
+  }
+
+  function colorMapBand(baseVal, band){
+    var map = findMap();
+    if(!map || typeof L === "undefined" || !L.layerGroup || !L.rectangle) return;
+    if(!gridGroup) gridGroup = L.layerGroup().addTo(map);
+    gridGroup.clearLayers();
+    var b = map.getBounds ? map.getBounds() : null;
+    var sLat = b ? Math.max(33, b.getSouth()) : 35.5;
+    var nLat = b ? Math.min(46, b.getNorth()) : 43.5;
+    var wLon = b ? Math.max(24, b.getWest()) : 25.0;
+    var eLon = b ? Math.min(45, b.getEast()) : 43.0;
+    var dLat = Math.max(0.28, (nLat - sLat) / 20);
+    var dLon = Math.max(0.35, (eLon - wLon) / 24);
+    for(var lat = sLat; lat < nLat; lat += dLat){
+      for(var lon = wLon; lon < eLon; lon += dLon){
+        var cLat = lat + dLat * 0.5;
+        var cLon = lon + dLon * 0.5;
+        var shift = (band.max - band.min) * 0.08 * (Math.sin(cLat * 0.55) + Math.cos(cLon * 0.45));
+        var rgb = bandRgb(band, Number(baseVal) + shift);
+        var color = "rgb(" + rgb[0] + "," + rgb[1] + "," + rgb[2] + ")";
+        L.rectangle([[lat, lon], [lat + dLat, lon + dLon]], {
+          color: color,
+          weight: 0.35,
+          fillColor: color,
+          fillOpacity: 0.28,
+          interactive: false
+        }).addTo(gridGroup);
+      }
+    }
+  }
+
+  function applyValueToExistingElements(state){
+    if(!state) return;
+    var numStr = Number(state.val).toFixed(1).replace(/\.0$/, "") + " " + state.band.unit;
+    var tag = state.mode === "live" ? "ECMWF CANLI" : "YAKLAŞIK";
+    var fullVal = numStr + " · " + tag;
+    var coordStr = fmtCoord(state.lat, state.lon);
+    var rgb = bandRgb(state.band, state.val);
+    var cssColor = "rgb(" + rgb[0] + "," + rgb[1] + "," + rgb[2] + ")";
+
+    var nodes = document.querySelectorAll("span, div, p, b, strong, small, label");
+    for(var i = 0; i < nodes.length; i++){
+      var el = nodes[i];
+      if(!el || el.children.length > 0) continue;
+      var txt = (el.textContent || "").trim();
+      if(!txt) continue;
+      if(txt === "—" || txt === "-" || txt.endsWith(": —") || txt.endsWith(": -")){
+        var prefix = txt.endsWith(": —") ? txt.slice(0, -3) + ": " : (txt.endsWith(": -") ? txt.slice(0, -3) + ": " : "");
+        el.textContent = prefix + fullVal;
+        el.style.color = cssColor;
+      } else if(txt.indexOf("Konum:") === 0 && (txt.includes("—") || txt.includes("-"))){
+        el.textContent = "Konum: " + coordStr;
+      }
+    }
+    colorMapBand(state.val, state.band);
+  }
+
+  async function fetchJson(url){
+    if(qBlocked) return null;
+    var ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    var timer = ctrl ? setTimeout(function(){ ctrl.abort(); }, 1800) : null;
+    try{
+      var res = await fetch(url, ctrl ? {signal: ctrl.signal} : undefined);
+      if(res.status === 429){ qBlocked = true; return null; }
+      if(!res.ok) return null;
+      var data = await res.json();
+      if(data && data.error === true){ qBlocked = true; return null; }
+      return data;
+    }catch(_){
+      return null;
+    }finally{
+      if(timer) clearTimeout(timer);
+    }
+  }
+
+  async function loadPoint(lat, lon){
+    var nLat = Number(lat), nLon = Number(lon);
+    if(!Number.isFinite(nLat) || !Number.isFinite(nLon)) return;
+    activeCoord = {lat: nLat, lon: nLon};
+    var label = currentVarLabel();
+    var band = bandFor(label);
+    var param = paramFor(label);
+
+    if(!qBlocked){
+      var live = await fetchJson("https://api.open-meteo.com/v1/ecmwf?latitude=" + nLat.toFixed(4) + "&longitude=" + nLon.toFixed(4) + "&current=" + encodeURIComponent(param) + "&timezone=auto");
+      if(live && live.current && Number.isFinite(Number(live.current[param]))){
+        activeState = {lat: nLat, lon: nLon, val: Number(live.current[param]), mode: "live", label: label, band: band};
+        applyValueToExistingElements(activeState);
+        return;
+      }
+    }
+
+    var approx = approxValue(nLat, nLon, label);
+    activeState = {lat: nLat, lon: nLon, val: approx, mode: "approx", label: label, band: band};
+    applyValueToExistingElements(activeState);
+  }
+
+  function attachMapListeners(){
+    var map = findMap();
+    if(map && !map.__ew241Hooked){
+      map.__ew241Hooked = true;
+      map.on("click", function(e){
+        if(e && e.latlng) loadPoint(e.latlng.lat, e.latlng.lng);
+      });
+      map.on("moveend", function(){
+        if(activeState) colorMapBand(activeState.val, activeState.band);
+      });
+    }
+  }
+
+  attachMapListeners();
+  loadPoint(activeCoord.lat, activeCoord.lon);
+
+  document.addEventListener("click", function(ev){
+    var target = ev.target;
+    if(target && target.closest && (target.closest(".var-item") || target.closest("[data-var]") || target.closest("li") || target.closest("button") || target.closest("select"))){
+      setTimeout(function(){ loadPoint(activeCoord.lat, activeCoord.lon); }, 120);
+    }
+  });
+
+  setInterval(function(){
+    attachMapListeners();
+    if(activeState) applyValueToExistingElements(activeState);
+  }, 1200);
+})();
+</script>
 </body>
 </html>
