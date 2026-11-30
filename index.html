@@ -6497,5 +6497,279 @@
   setTimeout(syncLogoAndPlayer, 750);
 })();
 </script>
+<script id="ew-ecmwf-live-stream-and-coloring">
+(function () {
+  const SCALES = {
+    temp: {
+      unit: "°C", min: -20, max: 45,
+      ticks: ["-20°C", "-5°C", "10°C", "25°C", "45°C"],
+      stops: [
+        [0.00, [37, 99, 235]],
+        [0.25, [14, 165, 233]],
+        [0.50, [34, 197, 94]],
+        [0.75, [245, 158, 11]],
+        [1.00, [220, 38, 38]]
+      ]
+    },
+    pressure: {
+      unit: "hPa", min: 960, max: 1040,
+      ticks: ["960", "980", "1000", "1020", "1040 hPa"],
+      stops: [
+        [0.00, [124, 58, 237]],
+        [0.33, [37, 99, 235]],
+        [0.66, [16, 185, 129]],
+        [1.00, [239, 68, 68]]
+      ]
+    },
+    humidity: {
+      unit: "%", min: 0, max: 100,
+      ticks: ["0%", "25%", "50%", "75%", "100%"],
+      stops: [
+        [0.00, [217, 119, 6]],
+        [0.35, [234, 179, 8]],
+        [0.65, [34, 197, 94]],
+        [1.00, [29, 78, 216]]
+      ]
+    },
+    precip: {
+      unit: "mm", min: 0, max: 50,
+      ticks: ["0", "10", "25", "40", "50 mm"],
+      stops: [
+        [0.00, [203, 213, 225]],
+        [0.25, [56, 189, 248]],
+        [0.55, [37, 99, 235]],
+        [0.80, [139, 92, 246]],
+        [1.00, [190, 24, 93]]
+      ]
+    },
+    wind: {
+      unit: "m/s", min: 0, max: 35,
+      ticks: ["0", "8", "16", "25", "35 m/s"],
+      stops: [
+        [0.00, [34, 197, 94]],
+        [0.35, [234, 179, 8]],
+        [0.70, [249, 115, 22]],
+        [1.00, [185, 28, 28]]
+      ]
+    },
+    cape: {
+      unit: "J/kg", min: 0, max: 3000,
+      ticks: ["0", "750", "1500", "2250", "3000 J/kg"],
+      stops: [
+        [0.00, [30, 64, 175]],
+        [0.35, [6, 182, 212]],
+        [0.70, [250, 204, 21]],
+        [1.00, [220, 38, 38]]
+      ]
+    }
+  };
+
+  let lastCoord = null;
+  let lastReading = { value: null, mode: null };
+
+  function getSelectedVarLabel() {
+    const active = document.querySelector(".var-item.active, .active[data-var], [aria-selected='true']");
+    if (active && active.textContent && active.textContent.trim()) return active.textContent.trim();
+    const sel = document.querySelector("select");
+    if (sel && sel.options && sel.selectedIndex >= 0) return sel.options[sel.selectedIndex].text.trim();
+    return "temperature 2m [°C]";
+  }
+
+  function mapLabelToOpenMeteoParam(label) {
+    const low = (label || "").toLowerCase();
+    const bracketMatch = low.match(/\[([^\]]+)\]/);
+    const insideBracket = bracketMatch ? bracketMatch[1].trim() : "";
+
+    const knownParams = [
+      "temperature_2m", "apparent_temperature", "relative_humidity_2m", "dew_point_2m",
+      "precipitation", "rain", "showers", "snowfall", "cape", "pressure_msl", "surface_pressure",
+      "cloud_cover", "wind_speed_10m", "wind_gusts_10m"
+    ];
+    for (const kp of knownParams) {
+      if (low.includes(kp)) return kp;
+    }
+    if (low.includes("apparent")) return "apparent_temperature";
+    if (low.includes("humidity") || low.includes("nem")) return "relative_humidity_2m";
+    if (low.includes("dew")) return "dew_point_2m";
+    if (low.includes("showers")) return "showers";
+    if (low.includes("snowfall") || low.includes("kar")) return "snowfall";
+    if (low.includes("rain") || low.includes("yağmur")) return "rain";
+    if (low.includes("precipitation") || low.includes("yağış")) return "precipitation";
+    if (low.includes("cape")) return "cape";
+    if (low.includes("gust")) return "wind_gusts_10m";
+    if (low.includes("wind") || low.includes("rüzgar")) return "wind_speed_10m";
+    if (low.includes("pressure") || low.includes("basınç") || insideBracket.includes("hpa")) return "pressure_msl";
+    if (low.includes("cloud") || low.includes("bulut")) return "cloud_cover";
+    return "temperature_2m";
+  }
+
+  function scaleForLabel(label) {
+    const raw = (label || "").trim();
+    const m = raw.match(/\[([^\]]+)\]\s*$/);
+    const tok = m ? m[1].toLowerCase() : raw.toLowerCase();
+    if (tok.includes("hpa") || (raw.toLowerCase().includes("pressure") && !tok.includes("°c"))) return SCALES.pressure;
+    if (tok.includes("mm") || tok.includes("cm")) return SCALES.precip;
+    if (tok.includes("m/s") || tok.includes("kt")) return SCALES.wind;
+    if (tok.includes("j/kg")) return SCALES.cape;
+    if (tok.includes("%")) return SCALES.humidity;
+    return SCALES.temp;
+  }
+
+  function interpolateColor(stops, val, min, max) {
+    const num = Number(val);
+    if (!Number.isFinite(num)) return "#e2e8f0";
+    const r = Math.max(0, Math.min(1, (num - min) / ((max - min) || 1)));
+    for (let i = 0; i < stops.length - 1; i++) {
+      const [p0, c0] = stops[i];
+      const [p1, c1] = stops[i + 1];
+      if (r >= p0 && r <= p1) {
+        const t = p1 === p0 ? 0 : (r - p0) / (p1 - p0);
+        const rr = Math.round(c0[0] + (c1[0] - c0[0]) * t);
+        const gg = Math.round(c0[1] + (c1[1] - c0[1]) * t);
+        const bb = Math.round(c0[2] + (c1[2] - c0[2]) * t);
+        return `rgb(${rr}, ${gg}, ${bb})`;
+      }
+    }
+    const last = stops[stops.length - 1][1];
+    return `rgb(${last[0]}, ${last[1]}, ${last[2]})`;
+  }
+
+  function formatCoordDisplay(lat, lon) {
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return "—";
+    const ns = lat >= 0 ? "N" : "S";
+    const ew = lon >= 0 ? "E" : "W";
+    return `${Math.abs(lat).toFixed(4)}°${ns}, ${Math.abs(lon).toFixed(4)}°${ew}`;
+  }
+
+  function updateDisplay(val, mode) {
+    lastReading = { value: val, mode: mode };
+    const label = getSelectedVarLabel();
+    const sc = scaleForLabel(label);
+    const grad = sc.stops.map(([pos, [r, g, b]]) => `rgb(${r},${g},${b}) ${Math.round(pos * 100)}%`).join(", ");
+
+    const hasVal = val !== null && val !== undefined && val !== "" && Number.isFinite(Number(val));
+    const badge = mode === "live" ? "ECMWF CANLI" : mode === "approx" ? "YAKLAŞIK" : "";
+    const active = hasVal && badge;
+
+    const colorCss = active ? interpolateColor(sc.stops, val, sc.min, sc.max) : "#e2e8f0";
+    const formattedVal = active
+      ? `${label}: ${Number(val).toFixed(1).replace(/\.0$/, "")} ${sc.unit} · ${badge}`
+      : `${label}: —`;
+
+    const coordText = lastCoord ? formatCoordDisplay(lastCoord.lat, lastCoord.lon) : "—";
+
+    let bar = document.getElementById("ew-main-bottom-cbar");
+    if (!bar) {
+      bar = document.createElement("div");
+      bar.id = "ew-main-bottom-cbar";
+      document.body.appendChild(bar);
+    }
+
+    bar.style.cssText =
+      "position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:1090;min-width:460px;max-width:calc(100vw - 420px);padding:9px 13px;border-radius:12px;background:rgba(15,23,42,0.95);color:#f8fafc;border:1px solid rgba(148,163,184,0.35);box-shadow:0 8px 24px rgba(0,0,0,0.42);font-size:11px;display:flex;flex-direction:column;gap:6px;overflow:visible;";
+
+    bar.innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:14px;overflow:visible;">
+        <span id="ew-cbar-coord-full" style="font-weight:700;color:#93c5fd;white-space:nowrap;overflow:visible;text-overflow:clip;flex-shrink:0;">${coordText}</span>
+        <span id="ew-cbar-var-title" style="font-weight:700;color:${colorCss};white-space:nowrap;overflow:visible;text-overflow:clip;">${formattedVal}</span>
+      </div>
+      <div id="ew-cbar-gradient-strip" style="display:block;width:100%;height:12px;min-height:12px;border-radius:6px;background:linear-gradient(90deg, ${grad});border:1px solid rgba(255,255,255,0.14);"></div>
+      <div id="ew-cbar-ticks" style="display:flex;justify-content:space-between;gap:6px;font-size:10px;color:#cbd5e1;white-space:nowrap;overflow:visible;">
+        ${sc.ticks.map((tk) => `<span>${tk}</span>`).join("")}
+      </div>
+    `;
+
+    const rightPanel = Array.from(document.querySelectorAll("div, section, aside")).find((el) => {
+      if (!el || el.id === "map" || (el.closest && el.closest("#map"))) return false;
+      const r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+      const u = (el.innerText || "").toUpperCase();
+      return r && r.left > window.innerWidth * 0.6 && (u.includes("KONUM PANELİ") || u.includes("KOORDİNAT"));
+    });
+    if (rightPanel) {
+      let box = rightPanel.querySelector("#ew-right-var-band-readout");
+      if (!box) {
+        box = document.createElement("div");
+        box.id = "ew-right-var-band-readout";
+        rightPanel.appendChild(box);
+      }
+      box.style.cssText = `margin-top:8px;padding:7px 10px;border-radius:8px;background:rgba(15,23,42,0.78);border:1px solid rgba(148,163,184,0.25);border-left:4px solid ${active ? colorCss : "rgba(148,163,184,0.45)"};color:${colorCss};font-size:11px;font-weight:700;`;
+      box.textContent = formattedVal;
+    }
+  }
+
+  async function fetchEcmwfPoint(lat, lon) {
+    lastCoord = { lat: Number(lat), lon: Number(lon) };
+    const label = getSelectedVarLabel();
+    const param = mapLabelToOpenMeteoParam(label);
+
+    const ecmwfUrl = `https://api.open-meteo.com/v1/ecmwf?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&current=${encodeURIComponent(param)}&timezone=auto`;
+    try {
+      const res = await fetch(ecmwfUrl);
+      if (res.ok) {
+        const data = await res.json();
+        const cur = data && data.current ? data.current[param] : null;
+        if (cur !== null && cur !== undefined && Number.isFinite(Number(cur))) {
+          updateDisplay(Number(cur), "live");
+          return;
+        }
+      }
+    } catch (_) {}
+
+    const fallbackUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&current=${encodeURIComponent(param)}&timezone=auto`;
+    try {
+      const res2 = await fetch(fallbackUrl);
+      if (res2.ok) {
+        const data2 = await res2.json();
+        const cur2 = data2 && data2.current ? data2.current[param] : null;
+        if (cur2 !== null && cur2 !== undefined && Number.isFinite(Number(cur2))) {
+          updateDisplay(Number(cur2), "approx");
+          return;
+        }
+      }
+    } catch (_) {}
+
+    updateDisplay(null, null);
+  }
+
+  function hookMapClicks() {
+    const map = window.__ewMap || window.map;
+    if (map && typeof map.on === "function" && !map.__ewStreamHooked) {
+      map.__ewStreamHooked = true;
+      map.on("click", (e) => {
+        if (e && e.latlng) {
+          fetchEcmwfPoint(e.latlng.lat, e.latlng.lng);
+        }
+      });
+    }
+  }
+
+  function init() {
+    updateDisplay(null, null);
+    hookMapClicks();
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", init);
+  } else {
+    init();
+  }
+  setTimeout(hookMapClicks, 300);
+  setTimeout(hookMapClicks, 900);
+
+  document.addEventListener("click", (ev) => {
+    const t = ev.target;
+    if (!t) return;
+    if (t.closest && (t.closest(".var-item") || t.closest("[data-var]") || t.closest("select"))) {
+      setTimeout(() => {
+        if (lastCoord) {
+          fetchEcmwfPoint(lastCoord.lat, lastCoord.lon);
+        } else {
+          updateDisplay(null, null);
+        }
+      }, 80);
+    }
+  });
+})();
+</script>
 </body>
 </html>
