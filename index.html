@@ -7027,6 +7027,7 @@
 
 
 
+
 <script id="ew-241b4d8-fix-spots">
 (function(){
   var lastKey = "";
@@ -7196,9 +7197,17 @@
     return Number(val).toFixed(1).replace(/\.0$/, "");
   }
 
+  function replaceUnitInString(s, targetUnit){
+    if(targetUnit === "cm") return s.replace(/([-+]?\d+(?:\.\d+)?)\s*mm/gi, "$1 cm");
+    if(targetUnit === "mm") return s.replace(/([-+]?\d+(?:\.\d+)?)\s*cm/gi, "$1 mm");
+    return s;
+  }
+
   function renderStrictLive(){
     var activeLabel = getActiveLabel();
     var spec = resolveSpec(activeLabel);
+    var isSnowfall = spec.param === "snowfall";
+
     forceScreenAndCbarVisible(spec);
 
     var all = document.querySelectorAll("span, div, p, b, strong, small, label");
@@ -7225,6 +7234,17 @@
         } else {
           var head = txt.split(":")[0].trim() || activeLabel;
           el.textContent = head + ": " + latestLive.displayVal;
+        }
+        continue;
+      }
+
+      if(isSnowfall && /([-+]?\d+(?:\.\d+)?)\s*mm/i.test(txt)){
+        if(latestLive && latestLive.label === activeLabel){
+          el.textContent = txt.includes(":")
+            ? ((txt.split(":")[0].trim() || activeLabel) + ": " + latestLive.displayVal)
+            : replaceUnitInString(txt, "cm");
+        } else {
+          el.textContent = replaceUnitInString(txt, "cm");
         }
       }
     }
@@ -7268,8 +7288,9 @@
 
   var observer = new MutationObserver(function(){
     forceScreenAndCbarVisible(resolveSpec(getActiveLabel()));
+    renderStrictLive();
   });
-  observer.observe(document.documentElement || document.body, {attributes: true, subtree: true, attributeFilter: ["style", "class"]});
+  observer.observe(document.documentElement || document.body, {attributes: true, childList: true, subtree: true, attributeFilter: ["style", "class"]});
 
   document.addEventListener("click", function(){
     forceScreenAndCbarVisible(resolveSpec(getActiveLabel()));
@@ -7282,7 +7303,7 @@
   setInterval(function(){
     forceScreenAndCbarVisible(resolveSpec(getActiveLabel()));
     refreshLive(false);
-  }, 500);
+  }, 400);
 })();
 </script>
 </body>
