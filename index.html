@@ -7020,11 +7020,12 @@
 
 
 
+
 <script id="ew-241b4d8-fix-spots">
 (function(){
   var lastKey = "";
   var inflight = false;
-  var currentReadout = null;
+  var latestLive = null;
 
   function getActiveLabel(){
     var sel = document.querySelector("#ew-left-vars-panel button[style*='38bdf8'], .var-item.active, .active[data-var], [aria-selected='true'], li.active, button.active");
@@ -7129,7 +7130,7 @@
       "&hourly=" + encodeURIComponent(param) +
       "&forecast_days=1&timezone=auto";
     var ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
-    var tm = ctrl ? setTimeout(function(){ ctrl.abort(); }, 3000) : null;
+    var tm = ctrl ? setTimeout(function(){ ctrl.abort(); }, 3200) : null;
     try{
       var res = await fetch(url, ctrl ? {signal: ctrl.signal} : undefined);
       if(!res.ok) return null;
@@ -7148,7 +7149,7 @@
     return Number(val).toFixed(1).replace(/\.0$/, "");
   }
 
-  function enforceLiveOnlyDom(){
+  function renderStrictDom(){
     var activeLabel = getActiveLabel();
     var activeUnit = getUnit(activeLabel);
     var isVis = activeLabel.toLowerCase().includes("visibility");
@@ -7164,57 +7165,60 @@
       var siblings = parent ? Array.prototype.filter.call(parent.children, function(c){ return c.children.length === 0; }) : [];
       var idx = siblings.indexOf(el);
 
-      // Alttaki coklu bolme satirindaki YAKLASIK / Yaklasik / sahte degerleri tamamen sil
-      if(parent && siblings.length >= 4 && idx !== -1 && !txt.includes(":") && /(?:YAKLAŞIK|Yaklaşık)/i.test(txt)){
+      // Alt colorbar altindaki tekrarlanan bolme satirlarini bosalt
+      if(parent && siblings.length >= 4 && idx !== -1 && !txt.includes(":") && /(?:YAKLAŞIK|Yaklaşık|ECMWF CANLI|ECMWF Canlı)/i.test(txt)){
         el.textContent = "";
         continue;
       }
 
-      // YAKLASIK / Yaklasik gecen tum metinlerden bu etiketi sok
+      // "yaklasik" kelimesi gecen her metni temizle
       if(/(?:YAKLAŞIK|Yaklaşık)/i.test(txt)){
-        if(currentReadout){
+        if(latestLive && latestLive.label === activeLabel){
           if(txt.includes(":")){
             var h = txt.split(":")[0].trim() || activeLabel;
-            el.textContent = h + ": " + currentReadout.displayVal;
+            el.textContent = h + ": " + latestLive.displayVal;
           } else {
-            el.textContent = currentReadout.displayVal;
+            el.textContent = latestLive.displayVal;
           }
         } else {
-          var cleaned = txt.replace(/\s*[·|-]?\s*(?:YAKLAŞIK|Yaklaşık)/gi, "").trim();
-          if(isVis) cleaned = cleaned.replace(/[-+]?\d+(?:\.\d+)?\s*°C/g, "— m");
-          el.textContent = cleaned.replace(/:\s*$/, ": —");
+          if(txt.includes(":")){
+            var hDash = txt.split(":")[0].trim() || activeLabel;
+            el.textContent = hDash + ": —";
+          } else {
+            el.textContent = "—";
+          }
         }
         continue;
       }
 
-      // Visibility seciliyken yanlis bir sekilde °C yazilmissa m'ye cevir veya temizle
+      // visibility seciliyken yanlis birime donmus degerleri temizle
       if(isVis && /°C/i.test(txt) && !txt.includes("temperature")){
-        if(currentReadout && currentReadout.unit === "m"){
+        if(latestLive && latestLive.label === activeLabel && latestLive.unit === "m"){
           if(txt.includes(":")){
             var vh = txt.split(":")[0].trim() || activeLabel;
-            el.textContent = vh + ": " + currentReadout.displayVal;
+            el.textContent = vh + ": " + latestLive.displayVal;
           } else {
-            el.textContent = currentReadout.displayVal;
+            el.textContent = latestLive.displayVal;
           }
         } else {
-          el.textContent = txt.replace(/[-+]?\d+(?:\.\d+)?\s*°C/g, "— m");
+          el.textContent = txt.includes(":") ? (txt.split(":")[0].trim() + ": —") : "—";
         }
         continue;
       }
 
-      // Canli veri gelmisse bos/tire alanlari doldur
-      if(currentReadout && (txt.endsWith(": —") || txt.endsWith(": -") || txt === "—" || txt === "-")){
+      // Guncel canli veri varsa tire alanlari doldur
+      if(latestLive && latestLive.label === activeLabel && (txt.endsWith(": —") || txt.endsWith(": -") || txt === "—" || txt === "-")){
         if(txt === "—" || txt === "-"){
-          el.textContent = activeLabel + ": " + currentReadout.displayVal;
+          el.textContent = activeLabel + ": " + latestLive.displayVal;
         } else {
           var head = txt.split(":")[0].trim() || activeLabel;
-          el.textContent = head + ": " + currentReadout.displayVal;
+          el.textContent = head + ": " + latestLive.displayVal;
         }
       }
     }
   }
 
-  async function refreshLive(force){
+  async function refreshStrict(force){
     if(inflight && !force) return;
     var c = getCoord();
     var label = getActiveLabel();
@@ -7223,28 +7227,28 @@
     var key = c.lat.toFixed(4) + "," + c.lon.toFixed(4) + "|" + label;
 
     if(!force && key === lastKey){
-      enforceLiveOnlyDom();
+      renderStrictDom();
       return;
     }
 
     inflight = true;
     try{
-      var liveVal = await tryFetchValue("https://api.open-meteo.com/v1/ecmwf", c.lat, c.lon, param);
-      if(liveVal === null){
-        liveVal = await tryFetchValue("https://api.open-meteo.com/v1/forecast", c.lat, c.lon, param);
+      var val = await tryFetchValue("https://api.open-meteo.com/v1/ecmwf", c.lat, c.lon, param);
+      if(val === null){
+        val = await tryFetchValue("https://api.open-meteo.com/v1/forecast", c.lat, c.lon, param);
       }
       lastKey = key;
-      if(liveVal !== null && Number.isFinite(Number(liveVal))){
-        var numStr = formatNumberByUnit(liveVal, unit);
-        currentReadout = {
+      if(val !== null && Number.isFinite(Number(val))){
+        var numStr = formatNumberByUnit(val, unit);
+        latestLive = {
           label: label,
           unit: unit,
           displayVal: numStr + " " + unit + " · ECMWF Canlı"
         };
       } else {
-        currentReadout = null;
+        latestLive = null;
       }
-      enforceLiveOnlyDom();
+      renderStrictDom();
     }finally{
       inflight = false;
     }
@@ -7252,14 +7256,14 @@
 
   document.addEventListener("click", function(){
     lastKey = "";
-    currentReadout = null;
-    enforceLiveOnlyDom();
-    setTimeout(function(){ refreshLive(true); }, 100);
-    setTimeout(function(){ refreshLive(true); }, 450);
+    latestLive = null;
+    renderStrictDom();
+    setTimeout(function(){ refreshStrict(true); }, 100);
+    setTimeout(function(){ refreshStrict(true); }, 450);
   }, true);
 
-  refreshLive(true);
-  setInterval(function(){ refreshLive(false); }, 350);
+  refreshStrict(true);
+  setInterval(function(){ refreshStrict(false); }, 350);
 })();
 </script>
 </body>
