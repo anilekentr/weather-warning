@@ -6605,14 +6605,32 @@
 
   function scaleForLabel(label) {
     const raw = (label || "").trim();
+    const low = raw.toLowerCase();
     const m = raw.match(/\[([^\]]+)\]\s*$/);
-    const tok = m ? m[1].toLowerCase() : raw.toLowerCase();
-    if (tok.includes("hpa") || (raw.toLowerCase().includes("pressure") && !tok.includes("°c"))) return SCALES.pressure;
-    if (tok.includes("mm") || tok.includes("cm")) return SCALES.precip;
-    if (tok.includes("m/s") || tok.includes("kt")) return SCALES.wind;
-    if (tok.includes("j/kg")) return SCALES.cape;
-    if (tok.includes("%")) return SCALES.humidity;
-    return SCALES.temp;
+    const tok = m ? m[1].trim().toLowerCase() : low;
+
+    if (low.includes("visibility") || tok === "m") {
+      return { min: 0, max: 20000, unit: "m", ticks: ["0", "5000", "10000", "15000", "20000 m"], stops: SCALES.humidity.stops };
+    }
+    if (low.includes("snowfall") || low.includes("kar") || tok === "cm") {
+      return { min: 0, max: 50, unit: "cm", ticks: ["0", "12.5", "25", "37.5", "50 cm"], stops: SCALES.precip.stops };
+    }
+    if (tok === "mm" || low.includes("precipitation") || low.includes("rain") || low.includes("showers") || low.includes("yağış") || low.includes("yağmur")) {
+      return { min: 0, max: 50, unit: "mm", ticks: ["0", "12.5", "25", "37.5", "50 mm"], stops: SCALES.precip.stops };
+    }
+    if (tok.includes("hpa") || (low.includes("pressure") && !tok.includes("°c"))) {
+      return { ...SCALES.pressure, unit: "hPa" };
+    }
+    if (tok.includes("m/s") || tok.includes("kt") || low.includes("wind") || low.includes("gust")) {
+      return { ...SCALES.wind, unit: "m/s" };
+    }
+    if (tok.includes("j/kg") || low.includes("cape")) {
+      return { ...SCALES.cape, unit: "J/kg" };
+    }
+    if (tok.includes("%") || low.includes("humidity") || low.includes("cloud")) {
+      return { ...SCALES.humidity, unit: "%" };
+    }
+    return { ...SCALES.temp, unit: "°C" };
   }
 
   function interpolateColor(stops, val, min, max) {
@@ -6653,7 +6671,7 @@
 
     const colorCss = active ? interpolateColor(sc.stops, val, sc.min, sc.max) : "#e2e8f0";
     const formattedVal = active
-      ? `${label}: ${Number(val).toFixed(1).replace(/\.0$/, "")} ${sc.unit} · ${badge}`
+      ? `${label}: ${(sc.unit === "m" || sc.unit === "J/kg" ? String(Math.round(Number(val))) : Number(val).toFixed(1).replace(/\.0$/, ""))} ${sc.unit} · ${badge}`
       : `${label}: —`;
 
     const coordText = lastCoord ? formatCoordDisplay(lastCoord.lat, lastCoord.lon) : "—";
