@@ -6427,5 +6427,75 @@
   });
 })();
 </script>
+<script id="ew-eken-weather-png-logo">
+(function () {
+  function syncLogoAndPlayer() {
+    document.querySelectorAll("*").forEach((el) => {
+      if (!el || el.id === "ew-top-brand-bar" || (el.closest && el.closest("#ew-top-brand-bar"))) return;
+      if (el.id === "map" || (el.closest && el.closest("#map, .leaflet-control-container"))) return;
+      if (el.children.length <= 2) {
+        const txt = (el.textContent || "").trim();
+        const cs = getComputedStyle(el);
+        const r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+        const nearTopLeft = r && r.top < 80 && r.left < window.innerWidth * 0.55;
+        if (
+          nearTopLeft &&
+          (cs.position === "fixed" || cs.position === "absolute") &&
+          (/eken\s*weather/i.test(txt) || /atmospheric\s*foreca?st/i.test(txt))
+        ) {
+          el.remove();
+        }
+      }
+    });
+
+    let bar = document.getElementById("ew-top-brand-bar");
+    if (!bar) {
+      bar = document.createElement("div");
+      bar.id = "ew-top-brand-bar";
+      document.body.appendChild(bar);
+    }
+
+    const existingAudio = document.getElementById("ew-bg-audio") || document.querySelector("audio");
+    const isPlaying = existingAudio ? !existingAudio.paused : false;
+    const mp3Title = existingAudio && existingAudio.src
+      ? decodeURIComponent(existingAudio.src.split("/").pop() || "Atmospheric Forecast")
+      : "Atmospheric Forecast";
+
+    bar.style.cssText =
+      "position:fixed;top:12px;left:316px;z-index:1100;display:flex;align-items:center;gap:8px;visibility:visible;opacity:1;";
+
+    bar.innerHTML = `
+      <div id="ew-eken-weather-logo-card" title="Eken Weather" style="display:inline-flex;align-items:center;padding:3px 6px;border-radius:10px;background:#091523;border:1px solid rgba(56,189,248,0.35);box-shadow:0 4px 14px rgba(0,0,0,0.38);">
+        <img id="ew-eken-weather-logo-img" src="./eken-weather-logo.png?v=1" alt="Eken Weather" style="height:30px;width:auto;max-width:160px;object-fit:contain;display:block;border-radius:7px;" />
+      </div>
+      <button id="ew-mp3-toggle-btn" type="button" title="${mp3Title}" style="display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:9px;background:rgba(15,23,42,0.94);color:#f8fafc;border:1px solid rgba(148,163,184,0.38);font-size:11px;font-weight:600;cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,0.3);">
+        <span id="ew-mp3-icon">${isPlaying ? "❚❚" : "▶"}</span>
+        <span id="ew-mp3-label">Atmospheric Forecast</span>
+      </button>
+    `;
+
+    const btn = bar.querySelector("#ew-mp3-toggle-btn");
+    const icon = bar.querySelector("#ew-mp3-icon");
+    btn.addEventListener("click", () => {
+      const audio = document.getElementById("ew-bg-audio") || document.querySelector("audio");
+      if (!audio) return;
+      if (audio.paused) {
+        audio.play().then(() => { icon.textContent = "❚❚"; }).catch(() => {});
+      } else {
+        audio.pause();
+        icon.textContent = "▶";
+      }
+    });
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", syncLogoAndPlayer);
+  } else {
+    syncLogoAndPlayer();
+  }
+  setTimeout(syncLogoAndPlayer, 200);
+  setTimeout(syncLogoAndPlayer, 750);
+})();
+</script>
 </body>
 </html>
