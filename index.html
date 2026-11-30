@@ -7021,6 +7021,7 @@
 
 
 
+
 <script id="ew-241b4d8-fix-spots">
 (function(){
   var lastKey = "";
@@ -7038,21 +7039,39 @@
     return "temperature 2m [°C]";
   }
 
-  function getUnit(label){
+  function getVarSpec(label){
     var t = String(label || "").toLowerCase();
     var unitMatch = String(label || "").match(/\[([^\]]+)\]/);
     var rawUnit = unitMatch ? unitMatch[1].trim() : "";
-    if(t.includes("visibility")) return "m";
-    if(t.includes("wind direction") || rawUnit === "°") return "°";
-    if(t.includes("soil moisture") || t.includes("m³/m³")) return "m³/m³";
-    if(t.includes("snowfall") || t.includes("cm")) return "cm";
-    if(t.includes("precip") || t.includes("rain") || t.includes("showers") || t.includes("mm")) return "mm";
-    if(t.includes("pressure") || t.includes("hpa")) return "hPa";
-    if(t.includes("humidity") || t.includes("cloud") || t.includes("%")) return "%";
-    if(t.includes("wind") || t.includes("gust") || t.includes("m/s")) return "m/s";
-    if(t.includes("cape") || t.includes("j/kg")) return "J/kg";
-    if(rawUnit) return rawUnit;
-    return "°C";
+
+    if(t.includes("visibility")){
+      return {min:0, max:20000, u:"m", grad:"linear-gradient(90deg, rgb(148,163,184) 0%, rgb(234,179,8) 25%, rgb(16,185,129) 60%, rgb(56,189,248) 100%)"};
+    }
+    if(t.includes("wind direction") || rawUnit === "°"){
+      return {min:0, max:360, u:"°", grad:"linear-gradient(90deg, rgb(37,99,235) 0%, rgb(16,185,129) 33%, rgb(245,158,11) 66%, rgb(220,38,38) 100%)"};
+    }
+    if(t.includes("soil moisture") || t.includes("m³/m³")){
+      return {min:0, max:0.6, u:"m³/m³", grad:"linear-gradient(90deg, rgb(217,119,6) 0%, rgb(234,179,8) 35%, rgb(34,197,94) 70%, rgb(29,78,216) 100%)"};
+    }
+    if(t.includes("snowfall") || t.includes("cm")){
+      return {min:0, max:50, u:"cm", grad:"linear-gradient(90deg, rgb(226,232,240) 0%, rgb(125,211,252) 40%, rgb(37,99,235) 75%, rgb(126,34,206) 100%)"};
+    }
+    if(t.includes("precip") || t.includes("rain") || t.includes("showers") || t.includes("mm")){
+      return {min:0, max:50, u:"mm", grad:"linear-gradient(90deg, rgb(148,163,184) 0%, rgb(56,189,248) 25%, rgb(37,99,235) 55%, rgb(139,92,246) 80%, rgb(190,24,93) 100%)"};
+    }
+    if(t.includes("pressure") || t.includes("hpa")){
+      return {min:980, max:1040, u:"hPa", grad:"linear-gradient(90deg, rgb(124,58,237) 0%, rgb(37,99,235) 33%, rgb(16,185,129) 66%, rgb(239,68,68) 100%)"};
+    }
+    if(t.includes("humidity") || t.includes("cloud") || t.includes("%")){
+      return {min:0, max:100, u:"%", grad:"linear-gradient(90deg, rgb(217,119,6) 0%, rgb(234,179,8) 35%, rgb(34,197,94) 65%, rgb(29,78,216) 100%)"};
+    }
+    if(t.includes("wind") || t.includes("gust") || t.includes("m/s")){
+      return {min:0, max:35, u:"m/s", grad:"linear-gradient(90deg, rgb(16,185,129) 0%, rgb(234,179,8) 35%, rgb(249,115,22) 70%, rgb(185,28,28) 100%)"};
+    }
+    if(t.includes("cape") || t.includes("j/kg")){
+      return {min:0, max:3000, u:"J/kg", grad:"linear-gradient(90deg, rgb(30,64,175) 0%, rgb(6,182,212) 35%, rgb(250,204,21) 70%, rgb(220,38,38) 100%)"};
+    }
+    return {min:-10, max:40, u: rawUnit || "°C", grad:"linear-gradient(90deg, rgb(37,99,235) 0%, rgb(6,182,212) 25%, rgb(16,185,129) 50%, rgb(245,158,11) 75%, rgb(220,38,38) 100%)"};
   }
 
   function paramFor(label){
@@ -7149,10 +7168,45 @@
     return Number(val).toFixed(1).replace(/\.0$/, "");
   }
 
+  function syncCbarWithSpec(spec){
+    var cbar = document.getElementById("ew-main-bottom-cbar");
+    if(!cbar) return;
+    var gradEl = cbar.querySelector("[style*='linear-gradient']");
+    if(gradEl) gradEl.style.background = spec.grad;
+
+    var all = cbar.querySelectorAll("span, div, small");
+    var ticks = [];
+    for(var i = 0; i < all.length; i++){
+      var el = all[i];
+      if(!el || el.children.length > 0) continue;
+      var t = (el.textContent || "").trim();
+      if(!t) continue;
+      if(/(?:YAKLAŞIK|Yaklaşık|ECMWF CANLI|ECMWF Canlı)/i.test(t) && !t.includes(":")){
+        el.textContent = "";
+        continue;
+      }
+      if(/^[-+]?\d+(?:\.\d+)?(?:\s*(?:°C|hPa|%|mm|cm|m\/s|J\/kg|m|°|m³\/m³))?$/.test(t)){
+        ticks.push(el);
+      }
+    }
+    if(ticks.length >= 2){
+      for(var j = 0; j < ticks.length; j++){
+        var ratio = j / (ticks.length - 1);
+        var v = spec.min + (spec.max - spec.min) * ratio;
+        var numStr = (spec.u === "m" || spec.u === "°" || spec.u === "J/kg")
+          ? String(Math.round(v))
+          : (spec.u === "m³/m³" ? v.toFixed(2) : v.toFixed(1).replace(/\.0$/, ""));
+        ticks[j].textContent = (j === ticks.length - 1) ? (numStr + " " + spec.u) : numStr;
+      }
+    }
+  }
+
   function renderStrictDom(){
     var activeLabel = getActiveLabel();
-    var activeUnit = getUnit(activeLabel);
+    var spec = getVarSpec(activeLabel);
     var isVis = activeLabel.toLowerCase().includes("visibility");
+
+    syncCbarWithSpec(spec);
 
     var all = document.querySelectorAll("span, div, p, b, strong, small, label");
     for(var i = 0; i < all.length; i++){
@@ -7165,48 +7219,29 @@
       var siblings = parent ? Array.prototype.filter.call(parent.children, function(c){ return c.children.length === 0; }) : [];
       var idx = siblings.indexOf(el);
 
-      // Alt colorbar altindaki tekrarlanan bolme satirlarini bosalt
       if(parent && siblings.length >= 4 && idx !== -1 && !txt.includes(":") && /(?:YAKLAŞIK|Yaklaşık|ECMWF CANLI|ECMWF Canlı)/i.test(txt)){
         el.textContent = "";
         continue;
       }
 
-      // "yaklasik" kelimesi gecen her metni temizle
       if(/(?:YAKLAŞIK|Yaklaşık)/i.test(txt)){
         if(latestLive && latestLive.label === activeLabel){
-          if(txt.includes(":")){
-            var h = txt.split(":")[0].trim() || activeLabel;
-            el.textContent = h + ": " + latestLive.displayVal;
-          } else {
-            el.textContent = latestLive.displayVal;
-          }
+          el.textContent = txt.includes(":") ? ((txt.split(":")[0].trim() || activeLabel) + ": " + latestLive.displayVal) : latestLive.displayVal;
         } else {
-          if(txt.includes(":")){
-            var hDash = txt.split(":")[0].trim() || activeLabel;
-            el.textContent = hDash + ": —";
-          } else {
-            el.textContent = "—";
-          }
+          el.textContent = txt.includes(":") ? ((txt.split(":")[0].trim() || activeLabel) + ": —") : "—";
         }
         continue;
       }
 
-      // visibility seciliyken yanlis birime donmus degerleri temizle
       if(isVis && /°C/i.test(txt) && !txt.includes("temperature")){
         if(latestLive && latestLive.label === activeLabel && latestLive.unit === "m"){
-          if(txt.includes(":")){
-            var vh = txt.split(":")[0].trim() || activeLabel;
-            el.textContent = vh + ": " + latestLive.displayVal;
-          } else {
-            el.textContent = latestLive.displayVal;
-          }
+          el.textContent = txt.includes(":") ? ((txt.split(":")[0].trim() || activeLabel) + ": " + latestLive.displayVal) : latestLive.displayVal;
         } else {
-          el.textContent = txt.includes(":") ? (txt.split(":")[0].trim() + ": —") : "—";
+          el.textContent = txt.includes(":") ? ((txt.split(":")[0].trim() || activeLabel) + ": —") : "—";
         }
         continue;
       }
 
-      // Guncel canli veri varsa tire alanlari doldur
       if(latestLive && latestLive.label === activeLabel && (txt.endsWith(": —") || txt.endsWith(": -") || txt === "—" || txt === "-")){
         if(txt === "—" || txt === "-"){
           el.textContent = activeLabel + ": " + latestLive.displayVal;
@@ -7222,7 +7257,7 @@
     if(inflight && !force) return;
     var c = getCoord();
     var label = getActiveLabel();
-    var unit = getUnit(label);
+    var spec = getVarSpec(label);
     var param = paramFor(label);
     var key = c.lat.toFixed(4) + "," + c.lon.toFixed(4) + "|" + label;
 
@@ -7239,11 +7274,11 @@
       }
       lastKey = key;
       if(val !== null && Number.isFinite(Number(val))){
-        var numStr = formatNumberByUnit(val, unit);
+        var numStr = formatNumberByUnit(val, spec.u);
         latestLive = {
           label: label,
-          unit: unit,
-          displayVal: numStr + " " + unit + " · ECMWF Canlı"
+          unit: spec.u,
+          displayVal: numStr + " " + spec.u + " · ECMWF Canlı"
         };
       } else {
         latestLive = null;
