@@ -7016,10 +7016,12 @@
 
 
 
+
 <script id="ew-241b4d8-fix-spots">
 (function(){
   var lastKey = "";
   var inflight = false;
+  var currentReadout = null;
 
   function normTag(raw){
     var s = String(raw || "").toLowerCase();
@@ -7117,10 +7119,10 @@
     }
   }
 
-  function applyTextOnly(label, val, tag, sc){
-    var num = Number(val).toFixed(1).replace(/\.0$/, "");
-    var cleanTag = normTag(tag);
-    var displayVal = num + " " + sc.u + " · " + cleanTag;
+  function paintReadout(){
+    if(!currentReadout) return;
+    var label = currentReadout.label;
+    var displayVal = currentReadout.displayVal;
 
     var all = document.querySelectorAll("span, div, p, b, strong, small, label");
     for(var i=0;i<all.length;i++){
@@ -7133,6 +7135,7 @@
       var siblings = parent ? Array.prototype.filter.call(parent.children, function(c){ return c.children.length === 0; }) : [];
       var idx = siblings.indexOf(el);
 
+      // Alttaki coklu bolme satirindaki tekrarlanan etiketleri temizle (kutu bicimine dokunmadan)
       if(parent && siblings.length >= 4 && idx !== -1 && !txt.includes(":") && /(?:YAKLAŞIK|ECMWF CANLI|ECMWF Canlı|Yaklaşık)/i.test(txt)){
         el.textContent = "";
         continue;
@@ -7151,44 +7154,60 @@
     }
   }
 
-  async function refreshCurrent(){
-    if(inflight) return;
+  async function refreshCurrent(force){
+    if(inflight && !force) return;
     var c = getCoord();
     var label = getActiveLabel();
     var sc = getScaleBounds(label);
     var param = paramFor(label);
     var key = c.lat.toFixed(4) + "," + c.lon.toFixed(4) + "|" + label;
-    if(key === lastKey) return;
+    if(!force && key === lastKey){
+      paintReadout();
+      return;
+    }
     inflight = true;
     try{
       var liveVal = await tryFetchNumber(
         "https://api.open-meteo.com/v1/ecmwf?latitude=" + c.lat.toFixed(4) + "&longitude=" + c.lon.toFixed(4) + "&current=" + encodeURIComponent(param) + "&timezone=auto",
         param
       );
+      var chosenVal, chosenTag;
       if(liveVal !== null){
-        lastKey = key;
-        applyTextOnly(label, liveVal, "ECMWF Canlı", sc);
-        return;
+        chosenVal = liveVal;
+        chosenTag = "ECMWF Canlı";
+      } else {
+        var fcVal = await tryFetchNumber(
+          "https://api.open-meteo.com/v1/forecast?latitude=" + c.lat.toFixed(4) + "&longitude=" + c.lon.toFixed(4) + "&current=" + encodeURIComponent(param) + "&timezone=auto",
+          param
+        );
+        if(fcVal !== null){
+          chosenVal = fcVal;
+          chosenTag = "ECMWF Canlı";
+        } else {
+          chosenVal = realisticApprox(c.lat, c.lon, label, sc);
+          chosenTag = "Yaklaşık";
+        }
       }
-      var fcVal = await tryFetchNumber(
-        "https://api.open-meteo.com/v1/forecast?latitude=" + c.lat.toFixed(4) + "&longitude=" + c.lon.toFixed(4) + "&current=" + encodeURIComponent(param) + "&timezone=auto",
-        param
-      );
-      if(fcVal !== null){
-        lastKey = key;
-        applyTextOnly(label, fcVal, "ECMWF Canlı", sc);
-        return;
-      }
-      var approx = realisticApprox(c.lat, c.lon, label, sc);
+      var num = Number(chosenVal).toFixed(1).replace(/\.0$/, "");
       lastKey = key;
-      applyTextOnly(label, approx, "Yaklaşık", sc);
+      currentReadout = {
+        label: label,
+        displayVal: num + " " + sc.u + " · " + normTag(chosenTag)
+      };
+      paintReadout();
     }finally{
       inflight = false;
     }
   }
 
-  refreshCurrent();
-  setInterval(refreshCurrent, 600);
+  document.addEventListener("click", function(){
+    lastKey = "";
+    setTimeout(function(){ refreshCurrent(true); }, 80);
+    setTimeout(function(){ refreshCurrent(true); }, 350);
+  }, true);
+
+  refreshCurrent(true);
+  setInterval(function(){ refreshCurrent(false); }, 400);
 })();
 </script>
 </body>
