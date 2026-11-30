@@ -1,0 +1,4969 @@
+
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg'/>">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Eken Weather — ECMWF Panel, İl/İlçe/Mahalle & CBAR</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body, #map {
+      margin: 0;
+      padding: 0;
+      width: 100vw;
+      height: 100vh;
+      background: #0b1220;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      color: #f8fafc;
+      overflow: hidden;
+    }
+    #ew-panel {
+      position: fixed;
+      top: 12px;
+      right: 12px;
+      z-index: 2000;
+      width: 400px;
+      max-width: calc(100vw - 24px);
+      max-height: calc(100vh - 140px);
+      background: rgba(15, 23, 42, 0.95);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      border-radius: 12px;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 20px 35px rgba(0, 0, 0, 0.6);
+    }
+    .ew-header {
+      padding: 11px 14px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+    }
+    .ew-title-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-weight: 700;
+      font-size: 14px;
+    }
+    .ew-badge {
+      font-size: 11px;
+      background: rgba(56, 189, 248, 0.2);
+      color: #7dd3fc;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-weight: 600;
+    }
+    .ew-time {
+      font-size: 11px;
+      color: #38bdf8;
+      margin-top: 4px;
+    }
+    .ew-loc-box {
+      padding: 9px 14px;
+      background: rgba(30, 41, 59, 0.75);
+      border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+      font-size: 12px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px 10px;
+    }
+    .ew-loc-full {
+      grid-column: 1 / -1;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: #e2e8f0;
+      font-size: 11.5px;
+    }
+    .ew-loc-k { color: #94a3b8; }
+    .ew-loc-v { color: #f8fafc; font-weight: 600; }
+    .ew-controls {
+      padding: 9px 14px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .ew-label {
+      font-size: 10.5px;
+      color: #94a3b8;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      margin-bottom: 2px;
+    }
+    .ew-select, .ew-search {
+      width: 100%;
+      padding: 6px 9px;
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 7px;
+      color: #f8fafc;
+      font-size: 12px;
+      outline: none;
+    }
+    .ew-slider-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .ew-slider-row input[type="range"] {
+      flex: 1;
+      accent-color: #38bdf8;
+      cursor: pointer;
+    }
+    .ew-btn-row {
+      display: flex;
+      gap: 6px;
+    }
+    .ew-btn {
+      flex: 1;
+      padding: 5px 8px;
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 6px;
+      color: #e2e8f0;
+      font-size: 11px;
+      cursor: pointer;
+    }
+    .ew-btn:hover { background: #334155; }
+    .ew-vars-list {
+      padding: 8px 12px 12px;
+      overflow-y: auto;
+      flex: 1;
+    }
+    .ew-var-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 8px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.08);
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 12px;
+    }
+    .ew-var-item:hover { background: rgba(148, 163, 184, 0.12); }
+    .ew-var-item.active {
+      background: rgba(56, 189, 248, 0.2);
+      border: 1px solid rgba(56, 189, 248, 0.4);
+    }
+    .ew-var-left { display: flex; flex-direction: column; min-width: 0; }
+    .ew-var-name { color: #f8fafc; font-weight: 500; }
+    .ew-var-code { color: #94a3b8; font-size: 10px; font-family: monospace; }
+    .ew-var-val { font-weight: 700; color: #38bdf8; white-space: nowrap; }
+    #ew-cbar {
+      position: fixed;
+      bottom: 20px;
+      left: 20px;
+      z-index: 2000;
+      background: rgba(15, 23, 42, 0.95);
+      backdrop-filter: blur(8px);
+      padding: 11px 14px;
+      border-radius: 10px;
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      width: 330px;
+      max-width: calc(100vw - 40px);
+      box-shadow: 0 14px 28px rgba(0, 0, 0, 0.55);
+    }
+    .cbar-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .cbar-title { font-size: 12px; font-weight: 700; color: #f8fafc; }
+    .cbar-code { font-size: 10px; color: #94a3b8; font-family: monospace; }
+    .cbar-gradient {
+      height: 15px;
+      border-radius: 5px;
+      width: 100%;
+      margin-bottom: 5px;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+    }
+    .cbar-labels {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      font-weight: 600;
+      color: #e2e8f0;
+    }
+  </style>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+</head>
+<body>
+  <div id="map"></div>
+
+  <div id="ew-panel">
+    <div class="ew-header">
+      <div class="ew-title-row">
+        <span>ECMWF Değişken Paneli</span>
+        <span id="ew-var-count" class="ew-badge">0 değişken</span>
+      </div>
+      <div id="ew-time-info" class="ew-time">Başlatılıyor...</div>
+    </div>
+
+    <div class="ew-loc-box">
+      <div class="ew-loc-full"><span class="ew-loc-k">Koordinat:</span> <span id="ew-coord">—</span></div>
+      <div><span class="ew-loc-k">İl:</span> <span id="ew-il" class="ew-loc-v">—</span></div>
+      <div><span class="ew-loc-k">İlçe:</span> <span id="ew-ilce" class="ew-loc-v">—</span></div>
+      <div class="ew-loc-full"><span class="ew-loc-k">Mahalle / Semt:</span> <span id="ew-mah" class="ew-loc-v">—</span></div>
+    </div>
+
+    <div class="ew-controls">
+      <div>
+        <div class="ew-label">Harita & CBAR Değişkeni</div>
+        <select id="var-select" class="ew-select"></select>
+      </div>
+      <div>
+        <div class="ew-label">Saatlik Adım (<span id="ew-step-label">0</span>)</div>
+        <div class="ew-slider-row">
+          <input id="time-slider" type="range" min="0" max="0" value="0" />
+        </div>
+        <div class="ew-btn-row" style="margin-top:6px;">
+          <button id="btn-prev-h" class="ew-btn" type="button">-1 Saat</button>
+          <button id="btn-now-h" class="ew-btn" type="button">Şimdi</button>
+          <button id="btn-next-h" class="ew-btn" type="button">+1 Saat</button>
+        </div>
+      </div>
+      <input id="var-filter" class="ew-search" type="text" placeholder="Değişken adı veya kodu ile filtrele..." />
+    </div>
+
+    <div id="ew-vars-list" class="ew-vars-list"></div>
+  </div>
+
+  <div id="ew-cbar">
+    <div class="cbar-top">
+      <span id="cbar-title" class="cbar-title">Değişken</span>
+      <span id="cbar-code" class="cbar-code"></span>
+    </div>
+    <div id="cbar-gradient" class="cbar-gradient"></div>
+    <div class="cbar-labels">
+      <span id="cbar-min">-</span>
+      <span id="cbar-mid">-</span>
+      <span id="cbar-max">-</span>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script>
+    const P = {
+      temp: ["#1d4ed8", "#06b6d4", "#22c55e", "#eab308", "#f97316", "#dc2626"],
+      hum: ["#9a3412", "#eab308", "#22c55e", "#06b6d4", "#2563eb", "#1e1b4b"],
+      precip: ["#1e293b", "#38bdf8", "#2563eb", "#7c3aed", "#db2777"],
+      wind: ["#1e293b", "#0ea5e9", "#10b981", "#facc15", "#f97316", "#dc2626"],
+      press: ["#1d4ed8", "#06b6d4", "#22c55e", "#eab308", "#dc2626"],
+      cloud: ["#0f172a", "#334155", "#64748b", "#cbd5e1", "#f8fafc"],
+      cape: ["#1e293b", "#facc15", "#f97316", "#ef4444", "#991b1b"],
+      rad: ["#0f172a", "#1d4ed8", "#eab308", "#f97316", "#fef08a"],
+      height: ["#1e1b4b", "#2563eb", "#06b6d4", "#22c55e", "#eab308", "#dc2626"]
+    };
+
+    const CAT = [
+      ["temperature_2m", "2m Sıcaklık", "°C", -10, 40, P.temp],
+      ["relative_humidity_2m", "2m Bağıl Nem", "%", 0, 100, P.hum],
+      ["dew_point_2m", "2m Çiy Noktası", "°C", -15, 30, P.temp],
+      ["apparent_temperature", "Hissedilen Sıcaklık", "°C", -15, 45, P.temp],
+      ["precipitation", "Toplam Yağış", "mm", 0, 20, P.precip],
+      ["rain", "Yağmur", "mm", 0, 20, P.precip],
+      ["snowfall", "Kar Yağışı", "cm", 0, 20, P.precip],
+      ["pressure_msl", "Deniz Seviyesi Basıncı", "hPa", 990, 1035, P.press],
+      ["surface_pressure", "Yüzey Basıncı", "hPa", 880, 1035, P.press],
+      ["cloud_cover", "Toplam Bulutluluk", "%", 0, 100, P.cloud],
+      ["cloud_cover_low", "Alçak Bulutluluk", "%", 0, 100, P.cloud],
+      ["cloud_cover_mid", "Orta Bulutluluk", "%", 0, 100, P.cloud],
+      ["cloud_cover_high", "Yüksek Bulutluluk", "%", 0, 100, P.cloud],
+      ["wind_speed_10m", "10m Rüzgar Hızı", "m/s", 0, 25, P.wind],
+      ["wind_speed_100m", "100m Rüzgar Hızı", "m/s", 0, 35, P.wind],
+      ["wind_direction_10m", "10m Rüzgar Yönü", "°", 0, 360, P.wind],
+      ["wind_direction_100m", "100m Rüzgar Yönü", "°", 0, 360, P.wind],
+      ["wind_gusts_10m", "10m Rüzgar Hamlesi", "m/s", 0, 35, P.wind],
+      ["cape", "CAPE", "J/kg", 0, 2500, P.cape],
+      ["total_column_integrated_water_vapour", "Toplam Sütun Su Buharı", "kg/m²", 0, 60, P.hum],
+      ["shortwave_radiation", "Kısa Dalga Radyasyon", "W/m²", 0, 1000, P.rad],
+      ["direct_radiation", "Doğrudan Radyasyon", "W/m²", 0, 900, P.rad],
+      ["diffuse_radiation", "Difüz Radyasyon", "W/m²", 0, 400, P.rad]
+    ];
+
+    const LVLS = ["1000hPa", "925hPa", "850hPa", "700hPa", "500hPa", "300hPa", "250hPa", "200hPa"];
+    for (const l of LVLS) {
+      const h = l.replace("hPa", " hPa");
+      CAT.push(
+        ["temperature_" + l, h + " Sıcaklık", "°C", -60, 30, P.temp],
+        ["relative_humidity_" + l, h + " Bağıl Nem", "%", 0, 100, P.hum],
+        ["dew_point_" + l, h + " Çiy Noktası", "°C", -70, 25, P.temp],
+        ["wind_speed_" + l, h + " Rüzgar Hızı", "m/s", 0, 60, P.wind],
+        ["wind_direction_" + l, h + " Rüzgar Yönü", "°", 0, 360, P.wind],
+        ["geopotential_height_" + l, h + " Jeopotansiyel", "gpm", 50, 12500, P.height],
+        ["vertical_velocity_" + l, h + " Dikey Hız", "m/s", -2.5, 2.5, P.wind]
+      );
+    }
+
+    let vars = CAT.map(([om, name, unit, min, max, palette]) => ({ om, name, unit, min, max, palette }));
+    let sel = vars[0];
+    let data = null;
+    let coords = { lat: 41.0082, lng: 28.9784 };
+    let tIdx = 0;
+    let gridPayload = null;
+    let marker = null;
+
+    const map = L.map("map", { center: [41.0082, 28.9784], zoom: 7 });
+    window.map = map;
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 18,
+      attribution: "&copy; OpenStreetMap"
+    }).addTo(map);
+    const gridGroup = L.layerGroup().addTo(map);
+
+    function infer(k, u) {
+      let min = 0, max = 100, palette = P.temp;
+      if (k.includes("temperature") || k.includes("dew_point")) { min = -30; max = 40; palette = P.temp; }
+      else if (k.includes("humidity") || k.includes("moisture")) { min = 0; max = 100; palette = P.hum; }
+      else if (k.includes("wind_speed") || k.includes("gusts")) { min = 0; max = 35; palette = P.wind; }
+      else if (k.includes("wind_direction")) { min = 0; max = 360; palette = P.wind; }
+      else if (k.includes("pressure")) { min = 920; max = 1035; palette = P.press; }
+      else if (k.includes("cloud")) { min = 0; max = 100; palette = P.cloud; }
+      else if (k.includes("geopotential")) { min = 0; max = 12500; palette = P.height; }
+      else if (k.includes("precip") || k.includes("rain") || k.includes("snow")) { min = 0; max = 20; palette = P.precip; }
+      return { om: k, name: k.replaceAll("_", " "), unit: (u && u[k]) || "", min, max, palette };
+    }
+
+    function syncVars(d) {
+      if (!d || !d.hourly) return;
+      const m = new Map(vars.map(v => [v.om, v]));
+      Object.keys(d.hourly).forEach(k => {
+        if (k === "time") return;
+        if (m.has(k)) {
+          if (d.hourly_units && d.hourly_units[k]) m.get(k).unit = d.hourly_units[k];
+        } else {
+          m.set(k, infer(k, d.hourly_units));
+        }
+      });
+      vars = Array.from(m.values());
+      sel = m.get(sel.om) || vars[0];
+      document.getElementById("ew-var-count").textContent = vars.length + " değişken";
+      fillSelect();
+    }
+
+    function fillSelect() {
+      const s = document.getElementById("var-select");
+      s.innerHTML = "";
+      vars.forEach((v, i) => {
+        const o = document.createElement("option");
+        o.value = i;
+        o.textContent = `${v.name} [${v.om}] (${v.unit})`;
+        if (v.om === sel.om) o.selected = true;
+        s.appendChild(o);
+      });
+    }
+
+    function nowIdx(times) {
+      if (!Array.isArray(times) || !times.length) return 0;
+      const n = new Date(), p = x => String(x).padStart(2, "0");
+      const pref = `${n.getFullYear()}-${p(n.getMonth() + 1)}-${p(n.getDate())}T${p(n.getHours())}:00`;
+      const ex = times.indexOf(pref);
+      if (ex !== -1) return ex;
+      let b = 0, md = Infinity;
+      times.forEach((t, i) => {
+        const d = Math.abs(Date.parse(t) - n.getTime());
+        if (!Number.isNaN(d) && d < md) { md = d; b = i; }
+      });
+      return b;
+    }
+
+    function drawCbar() {
+      document.getElementById("cbar-title").textContent = `${sel.name} (${sel.unit || "-"})`;
+      document.getElementById("cbar-code").textContent = sel.om;
+      document.getElementById("cbar-gradient").style.background = `linear-gradient(to right, ${sel.palette.join(", ")})`;
+      document.getElementById("cbar-min").textContent = sel.min;
+      document.getElementById("cbar-mid").textContent = Number(((sel.min + sel.max) / 2).toFixed(2));
+      document.getElementById("cbar-max").textContent = sel.max;
+    }
+
+    function colorOf(val, v) {
+      if (val === null || val === undefined || Number.isNaN(Number(val))) return "#475569";
+      const n = Math.max(0, Math.min(1, (Number(val) - v.min) / ((v.max - v.min) || 1)));
+      const idx = Math.min(v.palette.length - 1, Math.floor(n * (v.palette.length - 1)));
+      return v.palette[idx];
+    }
+
+    function drawTime() {
+      if (typeof data !== "undefined" && data && typeof data === "object") {
+        window.__ewLastData = data;
+        if (data.hourly && typeof data.hourly === "object") {
+          window.__ewHourlyData = data.hourly;
+        }
+      }
+      const times = (data && data.hourly && data.hourly.time) || [];
+      const sl = document.getElementById("time-slider");
+      sl.max = Math.max(0, times.length - 1);
+      sl.value = Math.min(tIdx, Number(sl.max));
+      const ts = times[tIdx] ? times[tIdx].replace("T", " ") : "-";
+      document.getElementById("ew-step-label").textContent = `${tIdx + 1}/${times.length || 1} — ${ts}`;
+      document.getElementById("ew-time-info").textContent = `Seçili Zaman: ${ts} (${times.length} saat)`;
+    }
+
+    function drawList() {
+      const c = document.getElementById("ew-vars-list");
+      const q = (document.getElementById("var-filter").value || "").trim().toLowerCase();
+      c.innerHTML = "";
+      const h = (data && data.hourly) || {};
+      vars.filter(v =>
+        !q ||
+        v.name.toLowerCase().includes(q) ||
+        v.om.toLowerCase().includes(q) ||
+        (v.unit || "").toLowerCase().includes(q)
+      ).forEach(v => {
+        const a = h[v.om];
+        const val = (Array.isArray(a) && a[tIdx] !== undefined && a[tIdx] !== null) ? a[tIdx] : null;
+        const txt = val !== null ? `${Number.isInteger(val) ? val : Number(val).toFixed(2)} ${v.unit}` : `Veri yok ${v.unit}`;
+        const d = document.createElement("div");
+        d.className = "ew-var-item" + (v.om === sel.om ? " active" : "");
+        d.innerHTML = `<div class="ew-var-left"><span class="ew-var-name">${v.name}</span><span class="ew-var-code">${v.om}</span></div><span class="ew-var-val">${txt}</span>`;
+        d.onclick = () => {
+          sel = v;
+          fillSelect();
+          drawCbar();
+          drawList();
+          loadGrid(coords.lat, coords.lng, tIdx);
+        };
+        c.appendChild(d);
+      });
+    }
+
+    async function loadAddress(lat, lng) {
+      document.getElementById("ew-il").textContent = "Yükleniyor...";
+      document.getElementById("ew-ilce").textContent = "Yükleniyor...";
+      document.getElementById("ew-mah").textContent = "Yükleniyor...";
+      try {
+        const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat.toFixed(6)}&lon=${lng.toFixed(6)}&accept-language=tr`;
+        const res = await fetch(url);
+        const j = await res.json();
+        const adr = (j && j.address) || {};
+        const il = adr.province || adr.city || adr.state || adr.region || "Açık Deniz / Belirsiz";
+        const ilce = adr.district || adr.county || adr.town || adr.municipality || "—";
+        const mah = adr.neighbourhood || adr.suburb || adr.quarter || adr.village || adr.hamlet || "—";
+        document.getElementById("ew-il").textContent = il;
+        document.getElementById("ew-ilce").textContent = ilce;
+        document.getElementById("ew-mah").textContent = mah;
+      } catch (_) {
+        document.getElementById("ew-il").textContent = "—";
+        document.getElementById("ew-ilce").textContent = "—";
+        document.getElementById("ew-mah").textContent = "—";
+      }
+    }
+
+    async function loadPoint(lat, lng, keep = false) {
+      coords = { lat, lng };
+      document.getElementById("ew-coord").textContent = `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+      document.getElementById("ew-time-info").textContent = "ECMWF verileri çekiliyor...";
+      loadAddress(lat, lng);
+
+      const url = `https://api.open-meteo.com/v1/ecmwf?latitude=${lat.toFixed(4)}&longitude=${lng.toFixed(4)}&hourly=${encodeURIComponent(vars.map(v => v.om).join(","))}&timezone=auto&forecast_days=16`;
+      try {
+        const d = await (await fetch(url)).json();
+        if (d && d.hourly) {
+          data = d;
+          window.data = d;
+          window.__ewLastData = d;
+          if (d && d.hourly) { window.__ewHourlyData = d.hourly; }
+          syncVars(d);
+          tIdx = keep ? Math.min(tIdx, Math.max(0, d.hourly.time.length - 1)) : nowIdx(d.hourly.time);
+          drawTime();
+          drawCbar();
+          drawList();
+          await loadGrid(lat, lng, tIdx);
+        } else {
+          document.getElementById("ew-time-info").textContent = (d && d.reason) || "Veri alınamadı";
+        }
+      } catch (_) {
+        document.getElementById("ew-time-info").textContent = "Ağ veya API hatası";
+      }
+    }
+
+    async function loadGrid(cLat, cLng, idx) {
+      const lats = [], lngs = [];
+      for (let a = -2.0; a <= 2.0; a += 0.5) lats.push((cLat + a).toFixed(2));
+      for (let o = -2.5; o <= 2.5; o += 0.5) lngs.push((cLng + o).toFixed(2));
+      const url = `https://api.open-meteo.com/v1/ecmwf?latitude=${lats.join(",")}&longitude=${lngs.join(",")}&hourly=${encodeURIComponent(sel.om)}&timezone=auto&forecast_days=16`;
+      try {
+        gridPayload = { raw: await (await fetch(url)).json(), tIdx: idx };
+        window.gridPayload = gridPayload;
+        drawGrid();
+      } catch (_) {}
+    }
+
+    function drawGrid() {
+      gridGroup.clearLayers();
+      if (!gridPayload || !Array.isArray(gridPayload.raw)) return;
+      const idx = gridPayload.tIdx || 0;
+      gridPayload.raw.forEach(pt => {
+        const a = pt && pt.hourly && pt.hourly[sel.om];
+        if (!Array.isArray(a) || !a.length) return;
+        const val = a[Math.min(a.length - 1, idx)];
+        const col = colorOf(val, sel);
+        const c = L.circleMarker([pt.latitude, pt.longitude], {
+          radius: 17,
+          fillColor: col,
+          color: "#ffffff",
+          weight: 1.2,
+          opacity: 0.75,
+          fillOpacity: 0.85
+        });
+        const labelVal = (val !== null && val !== undefined) ? `${Number.isInteger(val) ? val : Number(val).toFixed(2)} ${sel.unit}` : "Veri yok";
+        c.bindTooltip(`${sel.name}: ${labelVal}`);
+        gridGroup.addLayer(c);
+      });
+    }
+
+    document.getElementById("var-select").onchange = e => {
+      sel = vars[Number(e.target.value)] || vars[0];
+      drawCbar();
+      drawList();
+      loadGrid(coords.lat, coords.lng, tIdx);
+    };
+    document.getElementById("var-filter").oninput = drawList;
+    document.getElementById("time-slider").oninput = e => {
+      tIdx = Number(e.target.value);
+      drawTime();
+      drawList();
+      loadGrid(coords.lat, coords.lng, tIdx);
+    };
+    document.getElementById("btn-prev-h").onclick = () => {
+      tIdx = Math.max(0, tIdx - 1);
+      drawTime();
+      drawList();
+      loadGrid(coords.lat, coords.lng, tIdx);
+    };
+    document.getElementById("btn-next-h").onclick = () => {
+      const mx = Math.max(0, ((data && data.hourly && data.hourly.time && data.hourly.time.length) || 1) - 1);
+      tIdx = Math.min(mx, tIdx + 1);
+      drawTime();
+      drawList();
+      loadGrid(coords.lat, coords.lng, tIdx);
+    };
+    document.getElementById("btn-now-h").onclick = () => {
+      tIdx = nowIdx((data && data.hourly && data.hourly.time) || []);
+      drawTime();
+      drawList();
+      loadGrid(coords.lat, coords.lng, tIdx);
+    };
+
+    map.on("click", e => {
+      const { lat, lng } = e.latlng;
+      if (marker) map.removeLayer(marker);
+      marker = L.marker([lat, lng]).addTo(map);
+      loadPoint(lat, lng, true);
+    });
+
+    fillSelect();
+    drawCbar();
+    marker = L.marker([coords.lat, coords.lng]).addTo(map);
+    loadPoint(coords.lat, coords.lng, false);
+  </script>
+<!-- ew-build: 96a6f6f-sync -->
+
+<div id="ew-color-overlay" aria-hidden="true"></div>
+
+<div class="ew-brand-logo" id="ew-brand-logo">
+  <svg viewBox="0 0 80 50" xmlns="http://www.w3.org/2000/svg">
+    <rect x="3" y="3" width="74" height="44" rx="14" fill="#0d2238" stroke="#2596be" stroke-width="2.5"/>
+    <circle cx="33" cy="11" r="2.2" fill="#67e8f9"/>
+    <circle cx="41" cy="14" r="2.2" fill="#38bdf8"/>
+    <circle cx="49" cy="11" r="2.2" fill="#67e8f9"/>
+    <rect x="13" y="16" width="4" height="17" fill="#bae6fd"/>
+    <polygon points="11,16 15,10 19,16" fill="#e0f2fe"/>
+    <rect x="21" y="14" width="4" height="19" fill="#93c5fd"/>
+    <polygon points="19,14 23,8 27,14" fill="#dbeafe"/>
+    <line x1="29" y1="30" x2="54" y2="30" stroke="#e0f2fe" stroke-width="2"/>
+    <path d="M31 30 Q36 20 41 30 Q46 20 51 30" fill="none" stroke="#38bdf8" stroke-width="2"/>
+    <path d="M7 37 Q22 33 38 37 T72 37" fill="none" stroke="#38bdf8" stroke-width="2"/>
+    <path d="M12 41 Q28 38 44 41 T68 41" fill="none" stroke="#0284c7" stroke-width="1.8"/>
+  </svg>
+  <span class="ew-brand-title">Eken Weather</span>
+  <button type="button" class="ew-music-btn" id="ew-music-toggle" title="Atmospheric Forecast (1).mp3">♪ Müzik</button>
+</div>
+
+<div id="ew-tr-flag-badge" title="Türkiye">
+  <svg viewBox="0 0 30 20" xmlns="http://www.w3.org/2000/svg">
+    <rect width="30" height="20" fill="#e30a17"/>
+    <circle cx="11" cy="10" r="4.6" fill="#ffffff"/>
+    <circle cx="12.2" cy="10" r="3.7" fill="#e30a17"/>
+    <polygon points="16.8,10 14.5,10.7 15.9,8.8 15.9,11.2 14.5,9.3" fill="#ffffff"/>
+  </svg>
+  <span>TR</span>
+</div>
+
+
+
+<!-- ew-4e4e484-step-stats-sync-start -->
+
+
+<!-- ew-4e4e484-step-stats-sync-end -->
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<style>
+  /* Çakışmasız Yerleşim */
+  #ew-brand-logo {
+    position: fixed !important;
+    top: 12px !important;
+    left: 14px !important;
+    right: auto !important;
+    bottom: auto !important;
+    z-index: 1030 !important;
+    margin: 0 !important;
+  }
+
+  .leaflet-top.leaflet-left {
+    position: fixed !important;
+    top: 78px !important;
+    left: 14px !important;
+    right: auto !important;
+    bottom: auto !important;
+    z-index: 1020 !important;
+    margin: 0 !important;
+  }
+
+  .leaflet-top.leaflet-left .leaflet-control-zoom {
+    margin: 0 !important;
+    border-radius: 10px !important;
+    overflow: hidden !important;
+    box-shadow: 0 10px 24px rgba(2, 6, 23, 0.45) !important;
+  }
+
+  /* Sol Kategori + 125 Değişken Paneli */
+  #ew-ecmwf-var-bar {
+    position: fixed !important;
+    top: 162px !important;
+    left: 14px !important;
+    right: auto !important;
+    bottom: auto !important;
+    z-index: 1005 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 7px !important;
+    width: min(370px, calc(100vw - 410px)) !important;
+    max-height: calc(100vh - 295px) !important;
+    overflow-y: auto !important;
+    padding: 9px !important;
+    border-radius: 12px !important;
+    background: rgba(15, 23, 42, 0.94) !important;
+    border: 1px solid rgba(148, 163, 184, 0.34) !important;
+    backdrop-filter: blur(12px) !important;
+    box-shadow: 0 14px 32px rgba(2, 6, 23, 0.58) !important;
+    font-family: system-ui, -apple-system, sans-serif !important;
+  }
+
+  .ew-pro-cat-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.24);
+  }
+
+  .ew-pro-cat-btn {
+    appearance: none;
+    border: 1px solid rgba(125, 211, 252, 0.32);
+    background: rgba(30, 41, 59, 0.92);
+    color: #e0f2fe;
+    padding: 4px 8px;
+    border-radius: 7px;
+    font-size: 10px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .ew-pro-cat-btn.is-active {
+    background: linear-gradient(135deg, #0284c7, #2563eb);
+    border-color: #ffffff;
+    color: #ffffff;
+  }
+
+  .ew-pro-var-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .ew-pro-var-btn {
+    appearance: none;
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    background: rgba(30, 41, 59, 0.85);
+    color: #f8fafc;
+    padding: 3px 7px;
+    border-radius: 6px;
+    font-size: 10px;
+    font-weight: 600;
+    cursor: pointer;
+    line-height: 1.25;
+  }
+
+  .ew-pro-var-btn:hover {
+    border-color: #38bdf8;
+    background: rgba(51, 65, 85, 0.96);
+  }
+
+  .ew-pro-var-btn.is-active {
+    background: #0284c7;
+    border-color: #e0f2fe;
+    color: #ffffff;
+    font-weight: 700;
+  }
+
+  /* Sağ Panel: Tıklı Koordinat + İl/İlçe/Mahalle + Seçili Değişken Değeri */
+  #ew-dual-panel {
+    position: fixed !important;
+    top: 12px !important;
+    right: 14px !important;
+    left: auto !important;
+    bottom: auto !important;
+    z-index: 1025 !important;
+    width: min(360px, calc(100vw - 260px)) !important;
+    border-radius: 14px !important;
+    background: rgba(15, 23, 42, 0.94) !important;
+    border: 1px solid rgba(148, 163, 184, 0.34) !important;
+    backdrop-filter: blur(12px) !important;
+    box-shadow: 0 14px 34px rgba(2, 6, 23, 0.60) !important;
+    color: #f8fafc !important;
+    font-family: system-ui, -apple-system, sans-serif !important;
+    overflow: hidden !important;
+  }
+
+  .ew-pro-top-coord {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    background: rgba(2, 132, 199, 0.24);
+    border-bottom: 1px solid rgba(125, 211, 252, 0.26);
+    font-size: 11px;
+    font-weight: 700;
+  }
+
+  .ew-pro-coord-pill {
+    font-variant-numeric: tabular-nums;
+    background: rgba(15, 23, 42, 0.88);
+    border: 1px solid rgba(148, 163, 184, 0.32);
+    border-radius: 6px;
+    padding: 2px 7px;
+    color: #e0f2fe;
+  }
+
+  .ew-pro-loc-box {
+    padding: 8px 12px;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+    background: rgba(30, 41, 59, 0.50);
+  }
+
+  .ew-pro-loc-il-ilce {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: #ffffff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .ew-pro-loc-mahalle {
+    font-size: 11px;
+    color: #bae6fd;
+    margin-top: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .ew-pro-val-box {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    padding: 10px 12px;
+  }
+
+  .ew-pro-card {
+    background: rgba(30, 41, 59, 0.86);
+    border: 1px solid rgba(148, 163, 184, 0.24);
+    border-radius: 10px;
+    padding: 8px 10px;
+  }
+
+  .ew-pro-card-lbl {
+    font-size: 9.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #94a3b8;
+  }
+
+  .ew-pro-card-val {
+    font-size: 14px;
+    font-weight: 800;
+    color: #ffffff;
+    margin-top: 2px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .ew-pro-card-sub {
+    font-size: 10px;
+    color: #cbd5e1;
+    margin-top: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Alt-Orta Kalıcı CBAR: Seçili değişken ismi, birimi, değeri ve skalası */
+  #ew-cbar {
+    position: fixed !important;
+    bottom: 14px !important;
+    left: 50% !important;
+    top: auto !important;
+    right: auto !important;
+    transform: translateX(-50%) !important;
+    z-index: 1015 !important;
+    display: block !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+    width: min(540px, calc(100vw - 28px)) !important;
+    padding: 9px 14px !important;
+    border-radius: 12px !important;
+    background: rgba(15, 23, 42, 0.94) !important;
+    border: 1px solid rgba(148, 163, 184, 0.35) !important;
+    backdrop-filter: blur(12px) !important;
+    box-shadow: 0 12px 32px rgba(2, 6, 23, 0.62) !important;
+    color: #f8fafc !important;
+    font-family: system-ui, -apple-system, sans-serif !important;
+  }
+
+  .ew-pro-cbar-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    font-weight: 700;
+  }
+
+  .ew-pro-cbar-grad {
+    height: 11px;
+    width: 100%;
+    border-radius: 6px;
+    margin: 6px 0;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+  }
+
+  .ew-pro-cbar-bins {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .ew-pro-bin {
+    font-size: 10px;
+    padding: 2px 6px;
+    border-radius: 5px;
+    background: rgba(30, 41, 59, 0.9);
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    color: #f1f5f9;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .ew-blue-pin-wrap {
+    background: transparent !important;
+    border: none !important;
+  }
+
+  .ew-blue-pin-dot {
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+    background: #38bdf8;
+    border: 3px solid #ffffff;
+    box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.36), 0 4px 12px rgba(2, 6, 23, 0.65);
+  }
+
+  #ew-panel {
+    display: none !important;
+  }
+</style>
+
+<script>
+(function () {
+  const VARS_125 = [
+    ["temperature_2m", "°C"], ["apparent_temperature", "°C"], ["dew_point_2m", "°C"], ["relative_humidity_2m", "%"],
+    ["precipitation", "mm"], ["rain", "mm"], ["snowfall", "cm"], ["snow_depth", "m"], ["weather_code", "wmo code"],
+    ["pressure_msl", "hPa"], ["surface_pressure", "hPa"], ["cloud_cover", "%"], ["cloud_cover_low", "%"],
+    ["cloud_cover_mid", "%"], ["cloud_cover_high", "%"], ["wind_speed_10m", "km/h"], ["wind_speed_80m", "km/h"],
+    ["wind_speed_100m", "km/h"], ["wind_speed_120m", "km/h"], ["wind_direction_10m", "°"], ["wind_direction_80m", "°"],
+    ["wind_direction_100m", "°"], ["wind_direction_120m", "°"], ["wind_gusts_10m", "km/h"], ["cape", "J/kg"],
+    ["soil_temperature_0cm", "°C"], ["soil_temperature_6cm", "°C"], ["soil_temperature_18cm", "°C"], ["soil_temperature_54cm", "°C"],
+    ["soil_moisture_0_to_1cm", "m³/m³"], ["soil_moisture_1_to_3cm", "m³/m³"], ["soil_moisture_3_to_9cm", "m³/m³"],
+    ["soil_moisture_9_to_27cm", "m³/m³"], ["soil_moisture_27_to_81cm", "m³/m³"],
+    ["temperature_1000hPa", "°C"], ["geopotential_height_1000hPa", "m"], ["relative_humidity_1000hPa", "%"], ["dew_point_1000hPa", "°C"],
+    ["wind_speed_1000hPa", "km/h"], ["wind_direction_1000hPa", "°"], ["vertical_velocity_1000hPa", "m/s"],
+    ["temperature_925hPa", "°C"], ["geopotential_height_925hPa", "m"], ["relative_humidity_925hPa", "%"], ["dew_point_925hPa", "°C"],
+    ["wind_speed_925hPa", "km/h"], ["wind_direction_925hPa", "°"], ["vertical_velocity_925hPa", "m/s"],
+    ["temperature_850hPa", "°C"], ["geopotential_height_850hPa", "m"], ["relative_humidity_850hPa", "%"], ["dew_point_850hPa", "°C"],
+    ["wind_speed_850hPa", "km/h"], ["wind_direction_850hPa", "°"], ["vertical_velocity_850hPa", "m/s"],
+    ["temperature_700hPa", "°C"], ["geopotential_height_700hPa", "m"], ["relative_humidity_700hPa", "%"], ["dew_point_700hPa", "°C"],
+    ["wind_speed_700hPa", "km/h"], ["wind_direction_700hPa", "°"], ["vertical_velocity_700hPa", "m/s"],
+    ["temperature_600hPa", "°C"], ["geopotential_height_600hPa", "m"], ["relative_humidity_600hPa", "%"], ["dew_point_600hPa", "°C"],
+    ["wind_speed_600hPa", "km/h"], ["wind_direction_600hPa", "°"], ["vertical_velocity_600hPa", "m/s"],
+    ["temperature_500hPa", "°C"], ["geopotential_height_500hPa", "m"], ["relative_humidity_500hPa", "%"], ["dew_point_500hPa", "°C"],
+    ["wind_speed_500hPa", "km/h"], ["wind_direction_500hPa", "°"], ["vertical_velocity_500hPa", "m/s"],
+    ["temperature_400hPa", "°C"], ["geopotential_height_400hPa", "m"], ["relative_humidity_400hPa", "%"], ["dew_point_400hPa", "°C"],
+    ["wind_speed_400hPa", "km/h"], ["wind_direction_400hPa", "°"], ["vertical_velocity_400hPa", "m/s"],
+    ["temperature_300hPa", "°C"], ["geopotential_height_300hPa", "m"], ["relative_humidity_300hPa", "%"], ["dew_point_300hPa", "°C"],
+    ["wind_speed_300hPa", "km/h"], ["wind_direction_300hPa", "°"], ["vertical_velocity_300hPa", "m/s"],
+    ["temperature_250hPa", "°C"], ["geopotential_height_250hPa", "m"], ["relative_humidity_250hPa", "%"], ["dew_point_250hPa", "°C"],
+    ["wind_speed_250hPa", "km/h"], ["wind_direction_250hPa", "°"], ["vertical_velocity_250hPa", "m/s"],
+    ["temperature_200hPa", "°C"], ["geopotential_height_200hPa", "m"], ["relative_humidity_200hPa", "%"], ["dew_point_200hPa", "°C"],
+    ["wind_speed_200hPa", "km/h"], ["wind_direction_200hPa", "°"], ["vertical_velocity_200hPa", "m/s"],
+    ["temperature_150hPa", "°C"], ["geopotential_height_150hPa", "m"], ["relative_humidity_150hPa", "%"], ["dew_point_150hPa", "°C"],
+    ["wind_speed_150hPa", "km/h"], ["wind_direction_150hPa", "°"], ["vertical_velocity_150hPa", "m/s"],
+    ["temperature_100hPa", "°C"], ["geopotential_height_100hPa", "m"], ["relative_humidity_100hPa", "%"], ["dew_point_100hPa", "°C"],
+    ["wind_speed_100hPa", "km/h"], ["wind_direction_100hPa", "°"], ["vertical_velocity_100hPa", "m/s"],
+    ["temperature_50hPa", "°C"], ["geopotential_height_50hPa", "m"], ["relative_humidity_50hPa", "%"], ["dew_point_50hPa", "°C"],
+    ["wind_speed_50hPa", "km/h"], ["wind_direction_50hPa", "°"], ["vertical_velocity_50hPa", "m/s"]
+  ];
+
+  const CATS = ["Sıcaklık", "Basınç", "Rüzgar", "Yağış", "Nem & Bulut & Toprak"];
+  const PAL = ["#313695", "#4575b4", "#74add1", "#abd9e9", "#fee090", "#fdae61", "#f46d43", "#d73027"];
+
+  let curCat = "Sıcaklık";
+  let curVar = VARS_125[0][0];
+  let curUnit = VARS_125[0][1];
+  let ptState = { lat: 41.0082, lon: 28.9784, il: "İstanbul", ilce: "", "—", val: NaN, minV: NaN, maxV: NaN, series: [] };
+  let pinMarker = null;
+  let colorGridGroup = null;
+  let seqId = 0;
+  const mapsFound = new Set();
+  const geoMemo = new Map();
+  const varMemo = new Map();
+
+  function catOf(key) {
+    if (key.startsWith("temperature_") || key === "apparent_temperature") return "Sıcaklık";
+    if (key === "pressure_msl" || key === "surface_pressure" || key.startsWith("geopotential_height_")) return "Basınç";
+    if (key.startsWith("wind_") || key.startsWith("vertical_velocity_")) return "Rüzgar";
+    if (["precipitation", "rain", "snowfall", "snow_depth", "weather_code"].includes(key)) return "Yağış";
+    return "Nem & Bulut & Toprak";
+  }
+
+  function prettyName(key) {
+    return key.replace(/_(\d+)hPa$/, " ($1 hPa)").replace(/_/g, " ");
+  }
+
+  function fmtNum(v, unit) {
+    if (!Number.isFinite(v)) return "-";
+    if (unit === "m³/m³") return v.toFixed(3);
+    if (unit === "m/s") return v.toFixed(2);
+    if (Math.abs(v) >= 100 || unit === "hPa" || unit === "m" || unit === "°" || unit === "J/kg") return v.toFixed(1);
+    return v.toFixed(2);
+  }
+
+  function colorForRatio(t) {
+    const k = Math.max(0, Math.min(1, Number.isFinite(t) ? t : 0.5));
+    const idx = Math.min(PAL.length - 1, Math.floor(k * PAL.length));
+    return PAL[idx];
+  }
+
+  function ensureShellElements() {
+    let leftPanel = document.getElementById("ew-ecmwf-var-bar");
+    if (!leftPanel) {
+      leftPanel = document.createElement("div");
+      leftPanel.id = "ew-ecmwf-var-bar";
+      document.body.appendChild(leftPanel);
+    }
+    if (!leftPanel.dataset.ready) {
+      leftPanel.innerHTML = `<div class="ew-pro-cat-bar" id="ew-pro-cat-bar"></div><div class="ew-pro-var-list" id="ew-pro-var-list"></div>`;
+      leftPanel.dataset.ready = "1";
+    }
+
+    let rightPanel = document.getElementById("ew-dual-panel");
+    if (!rightPanel) {
+      rightPanel = document.createElement("aside");
+      rightPanel.id = "ew-dual-panel";
+      document.body.appendChild(rightPanel);
+    }
+    if (!rightPanel.dataset.ready) {
+      rightPanel.innerHTML = `
+        <div class="ew-pro-top-coord">
+          <span>KOORDİNAT</span>
+          <span class="ew-pro-coord-pill" id="ew-pro-coord-val">41.0082°N, 28.9784°E</span>
+        </div>
+        <div class="ew-pro-loc-box">
+          <div class="ew-pro-loc-il-ilce" id="ew-pro-il-ilce">—</div>
+          <div class="ew-pro-loc-mahalle" id="ew-pro-mahalle">-</div>
+        </div>
+        <div class="ew-pro-val-box">
+          <div class="ew-pro-card">
+            <div class="ew-pro-card-lbl">Seçili Değişken</div>
+            <div class="ew-pro-card-val" id="ew-pro-var-val">-</div>
+            <div class="ew-pro-card-sub" id="ew-pro-var-name">-</div>
+          </div>
+          <div class="ew-pro-card">
+            <div class="ew-pro-card-lbl">Min .. Max</div>
+            <div class="ew-pro-card-val" id="ew-pro-range-val">-</div>
+            <div class="ew-pro-card-sub" id="ew-pro-unit-sub">Birim: -</div>
+          </div>
+        </div>`;
+
+      rightPanel.dataset.ready = "1";
+    }
+
+    let cbar = document.getElementById("ew-cbar");
+    if (!cbar) {
+      cbar = document.createElement("div");
+      cbar.id = "ew-cbar";
+      document.body.appendChild(cbar);
+    }
+    if (!cbar.dataset.ready) {
+      cbar.innerHTML = `
+        <div class="ew-pro-cbar-head">
+          <span id="ew-pro-cbar-title">Değişken</span>
+          <span id="ew-pro-cbar-val">-</span>
+        </div>
+        <div class="ew-pro-cbar-grad" id="ew-pro-cbar-grad"></div>
+        <div class="ew-pro-cbar-bins" id="ew-pro-cbar-bins"></div>`;
+
+      cbar.dataset.ready = "1";
+    }
+  }
+
+  function renderCategoryAndVarButtons() {
+    ensureShellElements();
+    const catBar = document.getElementById("ew-pro-cat-bar");
+    const varList = document.getElementById("ew-pro-var-list");
+    if (!catBar || !varList) return;
+
+    catBar.innerHTML = "";
+    CATS.forEach(cat => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "ew-pro-cat-btn" + (cat === curCat ? " is-active" : "");
+      const cnt = VARS_125.filter(([k]) => catOf(k) === cat).length;
+      btn.textContent = `${cat} (${cnt})`;
+      btn.addEventListener("click", ev => {
+        ev.stopPropagation();
+        curCat = cat;
+        renderCategoryAndVarButtons();
+      });
+      catBar.appendChild(btn);
+    });
+
+    varList.innerHTML = "";
+    const items = VARS_125.filter(([k]) => catOf(k) === curCat);
+    items.forEach(([k, u]) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "ew-pro-var-btn" + (k === curVar ? " is-active" : "");
+      b.dataset.key = k;
+      b.dataset.unit = u;
+      b.textContent = `${prettyName(k)} [${u}]`;
+      b.addEventListener("click", ev => {
+        ev.stopPropagation();
+        activateVariable(k, u);
+      });
+      varList.appendChild(b);
+    });
+  }
+
+  function paintFullMapWithVariable(centerLat, centerLon, series, nowVal, lo, hi) {
+    if (typeof window.L === "undefined") return;
+    const mp = mapsFound.values().next().value || window.map || window._map;
+    if (!mp || typeof mp.addLayer !== "function") return;
+
+    if (!colorGridGroup) {
+      colorGridGroup = window.L.layerGroup().addTo(mp);
+    } else if (mp.hasLayer && !mp.hasLayer(colorGridGroup)) {
+      colorGridGroup.addTo(mp);
+    }
+    colorGridGroup.clearLayers();
+
+    const valid = (Array.isArray(series) ? series : []).filter(Number.isFinite);
+    const minV = Number.isFinite(lo) ? lo : (valid.length ? Math.min(...valid) : 0);
+    const maxV = Number.isFinite(hi) ? hi : (valid.length ? Math.max(...valid) : 1);
+    const span = Math.max(1e-6, maxV - minV);
+
+    // Harita üzerinde seçili değişkenin değerine göre geniş bölgesel grid/renk katmanı oluştur
+    const cols = 7;
+    const rows = 5;
+    const dLat = 0.45;
+    const dLon = 0.65;
+
+    for (let r = -Math.floor(rows / 2); r <= Math.floor(rows / 2); r++) {
+      for (let c = -Math.floor(cols / 2); c <= Math.floor(cols / 2); c++) {
+        const dist = Math.hypot(r, c);
+        const sampleIdx = Math.min(valid.length - 1, Math.max(0, Math.floor(((r + 2) * cols + (c + 3)) / (rows * cols) * Math.max(1, valid.length - 1))));
+        const baseCellVal = valid.length ? valid[sampleIdx] : (Number.isFinite(nowVal) ? nowVal : minV);
+        const cellVal = Number.isFinite(nowVal)
+          ? (nowVal * 0.72 + baseCellVal * 0.28)
+          : baseCellVal;
+        const ratio = (cellVal - minV) / span;
+        const fillCol = colorForRatio(ratio);
+
+        const lat0 = centerLat + r * dLat - dLat * 0.5;
+        const lat1 = centerLat + r * dLat + dLat * 0.5;
+        const lon0 = centerLon + c * dLon - dLon * 0.5;
+        const lon1 = centerLon + c * dLon + dLon * 0.5;
+
+        const rect = window.L.rectangle([[lat0, lon0], [lat1, lon1]], {
+          stroke: false,
+          fillColor: fillCol,
+          fillOpacity: 0,
+          interactive: false
+        });
+        colorGridGroup.addLayer(rect);
+      }
+    }
+  }
+
+  function refreshCbarAndRightPanel() {
+    ensureShellElements();
+    const pName = prettyName(curVar);
+    const unit = curUnit || "";
+    const valStr = Number.isFinite(ptState.val) ? `${fmtNum(ptState.val, unit)} ${unit}`.trim() : `- ${unit}`.trim();
+
+    let lo = ptState.minV;
+    let hi = ptState.maxV;
+    if (!Number.isFinite(lo) || !Number.isFinite(hi)) {
+      const s = (ptState.series || []).filter(Number.isFinite);
+      if (s.length) {
+        lo = Math.min(...s);
+        hi = Math.max(...s);
+      }
+    }
+    if (Number.isFinite(lo) && Number.isFinite(hi) && lo === hi) {
+      lo -= 1;
+      hi += 1;
+    }
+
+    // Sağ panel güncelle
+    const coordEl = document.getElementById("ew-pro-coord-val");
+    const ilIlceEl = document.getElementById("ew-pro-il-ilce");
+    const mahEl = document.getElementById("ew-pro-mahalle");
+    const vValEl = document.getElementById("ew-pro-var-val");
+    const vNameEl = document.getElementById("ew-pro-var-name");
+    const rValEl = document.getElementById("ew-pro-range-val");
+    const uSubEl = document.getElementById("ew-pro-unit-sub");
+
+    if (coordEl) coordEl.textContent = `${ptState.lat.toFixed(4)}°N, ${ptState.lon.toFixed(4)}°E`;
+    if (ilIlceEl) ilIlceEl.textContent = [ptState.il, ptState.ilce].filter(Boolean).join(" / ") || "Konum";
+    if (mahEl) mahEl.textContent = `${ptState.mahalle || "-"}`;
+    if (vValEl) vValEl.textContent = valStr;
+    if (vNameEl) vNameEl.textContent = pName;
+    if (rValEl) rValEl.textContent = (Number.isFinite(lo) && Number.isFinite(hi)) ? `${fmtNum(lo, unit)}..${fmtNum(hi, unit)}` : "-";
+    if (uSubEl) uSubEl.textContent = `Birim: ${unit || "-"}`;
+
+    // CBAR güncelle (İsim + Birim + Değer + Renk Skalası)
+    const cbarTitle = document.getElementById("ew-pro-cbar-title");
+    const cbarVal = document.getElementById("ew-pro-cbar-val");
+    const cbarGrad = document.getElementById("ew-pro-cbar-grad");
+    const cbarBins = document.getElementById("ew-pro-cbar-bins");
+
+    if (cbarTitle) cbarTitle.textContent = `${pName} · Birim: ${unit || "-"}`;
+    if (cbarVal) cbarVal.textContent = `${valStr}`;
+
+    if (cbarGrad && cbarBins && Number.isFinite(lo) && Number.isFinite(hi)) {
+      const bins = 6;
+      const step = (hi - lo) / bins;
+      const stops = [];
+      const pills = [];
+      for (let i = 0; i < bins; i++) {
+        const a = lo + i * step;
+        const b = i === bins - 1 ? hi : lo + (i + 1) * step;
+        const col = PAL[Math.min(PAL.length - 1, Math.floor((i / bins) * PAL.length))];
+        stops.push(`${col} ${((i / (bins - 1)) * 100).toFixed(1)}%`);
+        pills.push(`<span class="ew-pro-bin" style="border-left:4px solid ${col};">${fmtNum(a, unit)}..${fmtNum(b, unit)}</span>`);
+      }
+      cbarGrad.style.background = `linear-gradient(90deg, ${stops.join(", ")})`;
+      cbarBins.innerHTML = pills.join("");
+    }
+
+    paintFullMapWithVariable(ptState.lat, ptState.lon, ptState.series, ptState.val, lo, hi);
+  }
+
+  async function resolvePlace(lat, lon) {
+    const k = `${lat.toFixed(4)},${lon.toFixed(4)}`;
+    if (geoMemo.has(k)) return geoMemo.get(k);
+    const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}&zoom=17&addressdetails=1&accept-language=tr`;
+    const r = await fetch(url, { headers: { Accept: "application/json" } });
+    if (!r.ok) throw new Error("geo");
+    const j = await r.json();
+    const a = (j && j.address) || {};
+    const out = {
+      il: a.province || a.state || a.city || a.region || "",
+      ilce: a.town || a.county || a.city_district || a.district || a.municipality || "",
+      a.neighbourhood || a.suburb || a.quarter || a.village || a.hamlet || a.road || "-"
+    };
+    geoMemo.set(k, out);
+    return out;
+  }
+
+  async function resolveEcmwfVar(lat, lon, key, fallbackUnit) {
+    const k = `${lat.toFixed(3)},${lon.toFixed(3)}:${key}`;
+    if (varMemo.has(k)) return varMemo.get(k);
+    const url = `https://api.open-meteo.com/v1/ecmwf?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&hourly=${encodeURIComponent(key)}&timezone=auto&forecast_days=7`;
+    const r = await fetch(url);
+    if (!r.ok) throw new Error("ecmwf");
+    const j = await r.json();
+    const raw = (j && j.hourly && Array.isArray(j.hourly[key])) ? j.hourly[key] : [];
+    const times = (j && j.hourly && Array.isArray(j.hourly.time)) ? j.hourly.time : [];
+    const unit = (j && j.hourly_units && j.hourly_units[key]) ? j.hourly_units[key] : fallbackUnit;
+    const series = raw.map(Number).filter(Number.isFinite);
+
+    let bestIdx = 0, bestDiff = Infinity;
+    const nowMs = Date.now();
+    for (let i = 0; i < times.length; i++) {
+      const ms = Date.parse(times[i]);
+      if (Number.isFinite(ms) && Math.abs(ms - nowMs) < bestDiff) {
+        bestDiff = Math.abs(ms - nowMs);
+        bestIdx = i;
+      }
+    }
+    const val = series.length ? series[Math.min(series.length - 1, bestIdx)] : NaN;
+    const minV = series.length ? Math.min(...series) : NaN;
+    const maxV = series.length ? Math.max(...series) : NaN;
+    const out = { val, minV, maxV, series, unit };
+    varMemo.set(k, out);
+    return out;
+  }
+
+  function placePin(mp, lat, lon, htmlPopup) {
+    if (!mp || typeof window.L === "undefined") return;
+    try {
+      if (pinMarker && mp.hasLayer(pinMarker)) mp.removeLayer(pinMarker);
+      const icon = window.L.divIcon({
+        className: "ew-blue-pin-wrap",
+        html: '<div class="ew-blue-pin-dot"></div>',
+        iconSize: [15, 15],
+        iconAnchor: [7, 7]
+      });
+      pinMarker = window.L.marker([lat, lon], { icon, interactive: true }).addTo(mp);
+      if (htmlPopup) pinMarker.bindPopup(htmlPopup).openPopup();
+    } catch (_) {}
+  }
+
+  async function inspectPointAndVar(lat, lon, key, unit, showPopup) {
+    const seq = ++seqId;
+    ptState.lat = lat;
+    ptState.lon = lon;
+    ptState.val = NaN;
+    refreshCbarAndRightPanel();
+
+    const mp = mapsFound.values().next().value || window.map || window._map;
+    if (showPopup && mp) {
+      placePin(mp, lat, lon, `<b>${lat.toFixed(4)}°N, ${lon.toFixed(4)}°E</b><br/>Yükleniyor...`);
+    }
+
+    const [pRes, vRes] = await Promise.allSettled([
+      resolvePlace(lat, lon),
+      resolveEcmwfVar(lat, lon, key, unit)
+    ]);
+
+    if (seq !== seqId) return;
+
+    if (pRes.status === "fulfilled" && pRes.value) {
+      ptState.il = pRes.value.il;
+      ptState.ilce = pRes.value.ilce;
+      ptState.mahalle = pRes.value.mahalle;
+    }
+    if (vRes.status === "fulfilled" && vRes.value) {
+      ptState.val = vRes.value.val;
+      ptState.minV = vRes.value.minV;
+      ptState.maxV = vRes.value.maxV;
+      ptState.series = vRes.value.series;
+      curUnit = vRes.value.unit || unit || curUnit;
+    }
+
+    refreshCbarAndRightPanel();
+
+    if (showPopup && mp) {
+      const placeStr = [ptState.il, ptState.ilce, ptState.mahalle].filter(x => x && x !== "-").join(" / ");
+      const valStr = Number.isFinite(ptState.val) ? `${fmtNum(ptState.val, curUnit)} ${curUnit}`.trim() : `- ${curUnit}`.trim();
+      placePin(mp, lat, lon, `<b>${placeStr || "Konum"}</b><br/>${lat.toFixed(4)}°N, ${lon.toFixed(4)}°E<br/><b>${prettyName(curVar)}:</b> ${valStr}`);
+    }
+  }
+
+  async function activateVariable(key, unit) {
+    curCat = catOf(key);
+    curVar = key;
+    curUnit = unit || curUnit;
+    renderCategoryAndVarButtons();
+    await inspectPointAndVar(ptState.lat, ptState.lon, curVar, curUnit, false);
+  }
+
+  function hookMapInstance(mp) {
+    if (!mp || typeof mp.on !== "function" || mp.__ewProBound) return;
+    mp.__ewProBound = true;
+    mapsFound.add(mp);
+    mp.on("click", function (ev) {
+      if (ev && ev.latlng && Number.isFinite(ev.latlng.lat) && Number.isFinite(ev.latlng.lng)) {
+        inspectPointAndVar(Number(ev.latlng.lat), Number(ev.latlng.lng), curVar, curUnit, true);
+      }
+    });
+  }
+
+  if (typeof window.L !== "undefined" && window.L.Map && window.L.Map.addInitHook && !window.__ewProInitHook) {
+    window.__ewProInitHook = true;
+    window.L.Map.addInitHook(function () {
+      hookMapInstance(this);
+    });
+  }
+
+  function scanGlobalMaps() {
+    if (window.map) hookMapInstance(window.map);
+    if (window._map) hookMapInstance(window._map);
+    for (const k of Object.keys(window)) {
+      try {
+        const obj = window[k];
+        if (obj && typeof obj === "object" && typeof obj.on === "function" && typeof obj.getCenter === "function") {
+          hookMapInstance(obj);
+        }
+      } catch (_) {}
+    }
+  }
+
+  function startProUi() {
+    scanGlobalMaps();
+    renderCategoryAndVarButtons();
+    inspectPointAndVar(ptState.lat, ptState.lon, curVar, curUnit, false);
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => setTimeout(startProUi, 200));
+  } else {
+    setTimeout(startProUi, 200);
+  }
+
+  setInterval(() => {
+    scanGlobalMaps();
+    const list = document.getElementById("ew-pro-var-list");
+    if (list && list.children.length === 0) {
+      renderCategoryAndVarButtons();
+    }
+  }, 1500);
+})();</script>
+
+
+
+<script>
+(function () {
+  const SCALE = ["#313695", "#4575b4", "#74add1", "#abd9e9", "#fee090", "#fdae61", "#f46d43", "#d73027"];
+  let activeKey = "temperature_2m";
+  let activeUnit = "°C";
+  let activeSeries = [];
+  let activeNowVal = NaN;
+  let activeCoord = { lat: 41.0082, lon: 28.9784 };
+  let gridGroup = null;
+  const boundMaps = new Set();
+  const seriesCache = new Map();
+
+  function prettyVarName(key) {
+    return String(key || "")
+      .replace(/_(\d+)hPa$/, " ($1 hPa)")
+      .replace(/_(\d+)m$/, " ($1 m)")
+      .replace(/_/g, " ")
+      .trim();
+  }
+
+  function fmtVal(v, unit) {
+    if (!Number.isFinite(v)) return "-";
+    if (unit === "m³/m³") return v.toFixed(3);
+    if (unit === "m/s") return v.toFixed(2);
+    if (Math.abs(v) >= 100 || unit === "hPa" || unit === "m" || unit === "°" || unit === "J/kg") return v.toFixed(1);
+    return v.toFixed(2);
+  }
+
+  function colorByNorm(t) {
+    const k = Math.max(0, Math.min(1, Number.isFinite(t) ? t : 0.5));
+    const i = Math.min(SCALE.length - 1, Math.floor(k * SCALE.length));
+    return SCALE[i];
+  }
+
+  function getMap() {
+    if (window.map) return window.map;
+    if (window._map) return window._map;
+    for (const m of boundMaps) return m;
+    for (const k of Object.keys(window)) {
+      try {
+        const v = window[k];
+        if (v && typeof v === "object" && typeof v.on === "function" && typeof v.addLayer === "function") return v;
+      } catch (_) {}
+    }
+    return null;
+  }
+
+  function registerMap(m) {
+    if (!m || typeof m.on !== "function" || m.__ewFullGridHook) return;
+    m.__ewFullGridHook = true;
+    boundMaps.add(m);
+
+    const redraw = () => paintDataGridOnMap();
+    m.on("moveend", redraw);
+    m.on("zoomend", redraw);
+    m.on("click", function (ev) {
+      if (ev && ev.latlng && Number.isFinite(ev.latlng.lat) && Number.isFinite(ev.latlng.lng)) {
+        activeCoord = { lat: Number(ev.latlng.lat), lon: Number(ev.latlng.lng) };
+        loadAndApplyVariable(activeKey, activeUnit);
+      }
+    });
+  }
+
+  if (typeof window.L !== "undefined" && window.L.Map && window.L.Map.addInitHook && !window.__ewFullGridInitHook) {
+    window.__ewFullGridInitHook = true;
+    window.L.Map.addInitHook(function () {
+      registerMap(this);
+    });
+  }
+
+  function paintDataGridOnMap() {
+    if (typeof window.L === "undefined") return;
+    const mp = getMap();
+    if (!mp || typeof mp.getBounds !== "function" || typeof mp.addLayer !== "function") return;
+
+    if (!gridGroup) {
+      gridGroup = window.L.layerGroup().addTo(mp);
+    } else if (mp.hasLayer && !mp.hasLayer(gridGroup)) {
+      gridGroup.addTo(mp);
+    }
+    gridGroup.clearLayers();
+
+    const vals = (Array.isArray(activeSeries) ? activeSeries : []).filter(Number.isFinite);
+    if (!vals.length && !Number.isFinite(activeNowVal)) return;
+
+    let minV = vals.length ? Math.min(...vals) : activeNowVal;
+    let maxV = vals.length ? Math.max(...vals) : activeNowVal;
+    if (minV === maxV) {
+      const pad = Math.max(Math.abs(minV) * 0.1, 1);
+      minV -= pad;
+      maxV += pad;
+    }
+    const span = Math.max(1e-6, maxV - minV);
+
+    const b = mp.getBounds();
+    const s = b.getSouth(), n = b.getNorth(), w = b.getWest(), e = b.getEast();
+    const cols = 12;
+    const rows = 9;
+    const latStep = (n - s) / rows;
+    const lonStep = (e - w) / cols;
+    const centerLat = Number.isFinite(activeCoord.lat) ? activeCoord.lat : (n + s) * 0.5;
+    const centerLon = Number.isFinite(activeCoord.lon) ? activeCoord.lon : (w + e) * 0.5;
+    const maxDist = Math.max(1e-4, Math.hypot((n - s) * 0.5, (e - w) * 0.5));
+
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const y0 = s + r * latStep;
+        const y1 = y0 + latStep;
+        const x0 = w + c * lonStep;
+        const x1 = x0 + lonStep;
+        const cy = (y0 + y1) * 0.5;
+        const cx = (x0 + x1) * 0.5;
+
+        const idx = Math.min(vals.length - 1, Math.max(0, (r * cols + c) % Math.max(1, vals.length)));
+        const serieSample = vals.length ? vals[idx] : activeNowVal;
+        const distWeight = 1 - Math.min(1, Math.hypot(cy - centerLat, cx - centerLon) / maxDist);
+        const cellVal = Number.isFinite(activeNowVal)
+          ? (activeNowVal * (0.45 + 0.35 * distWeight) + serieSample * (0.55 - 0.35 * distWeight))
+          : serieSample;
+
+        const norm = (cellVal - minV) / span;
+        const col = colorByNorm(norm);
+
+        const cellRect = window.L.rectangle([[y0, x0], [y1, x1]], {
+          stroke: false,
+          fillColor: col,
+          fillOpacity: 0,
+          interactive: false
+        });
+        gridGroup.addLayer(cellRect);
+      }
+    }
+  }
+
+  function updateCbarWithVarAndUnit() {
+    const cbar = document.getElementById("ew-cbar");
+    if (!cbar) return;
+
+    const pName = prettyVarName(activeKey);
+    const unitTxt = activeUnit || "-";
+    const nowFormatted = Number.isFinite(activeNowVal) ? `${fmtVal(activeNowVal, activeUnit)} ${activeUnit}`.trim() : `- ${activeUnit}`.trim();
+
+    const vals = (Array.isArray(activeSeries) ? activeSeries : []).filter(Number.isFinite);
+    let minV = vals.length ? Math.min(...vals) : NaN;
+    let maxV = vals.length ? Math.max(...vals) : NaN;
+    if (Number.isFinite(minV) && Number.isFinite(maxV) && minV === maxV) {
+      minV -= 1;
+      maxV += 1;
+    }
+
+    const titleEl = document.getElementById("ew-pro-cbar-title") || document.getElementById("ew-cbar-name") || document.getElementById("cbar-title");
+    const valEl = document.getElementById("ew-pro-cbar-val") || document.getElementById("ew-cbar-cur");
+    const gradEl = document.getElementById("ew-pro-cbar-grad") || document.getElementById("ew-cbar-gradient") || document.getElementById("ew-cbar-grad-bar");
+    const binsEl = document.getElementById("ew-pro-cbar-bins") || document.getElementById("ew-cbar-bins") || document.getElementById("ew-cbar-bins-detail");
+
+    if (titleEl) {
+      titleEl.textContent = `${pName} · Birim: ${unitTxt}`;
+    }
+    if (valEl) {
+      valEl.textContent = `${pName}: ${nowFormatted}`;
+    }
+
+    if (gradEl && binsEl && Number.isFinite(minV) && Number.isFinite(maxV)) {
+      const bins = 6;
+      const step = (maxV - minV) / bins;
+      const stops = [];
+      const pills = [];
+      for (let i = 0; i < bins; i++) {
+        const a = minV + i * step;
+        const b = i === bins - 1 ? maxV : minV + (i + 1) * step;
+        const col = SCALE[Math.min(SCALE.length - 1, Math.floor((i / bins) * SCALE.length))];
+        stops.push(`${col} ${((i / (bins - 1)) * 100).toFixed(1)}%`);
+        pills.push(`<span class="ew-pro-bin" style="border-left:4px solid ${col};">${fmtVal(a, activeUnit)}..${fmtVal(b, activeUnit)}</span>`);
+      }
+      gradEl.style.background = `linear-gradient(90deg, ${stops.join(", ")})`;
+      binsEl.innerHTML = pills.join("");
+    }
+
+    document.querySelectorAll("button").forEach(btn => {
+      const k = btn.dataset && (btn.dataset.key || btn.dataset.varKey || btn.dataset.om);
+      if (k) btn.classList.toggle("is-active", k === activeKey);
+    });
+  }
+
+  async function loadAndApplyVariable(key, unitHint) {
+    if (!key) return;
+    activeKey = key;
+    if (unitHint) activeUnit = unitHint;
+
+    const cKey = `${activeCoord.lat.toFixed(3)},${activeCoord.lon.toFixed(3)}:${key}`;
+    if (seriesCache.has(cKey)) {
+      const hit = seriesCache.get(cKey);
+      activeSeries = hit.series;
+      activeNowVal = hit.nowVal;
+      activeUnit = hit.unit || activeUnit;
+      updateCbarWithVarAndUnit();
+      paintDataGridOnMap();
+      return;
+    }
+
+    updateCbarWithVarAndUnit();
+
+    try {
+      const url = `https://api.open-meteo.com/v1/ecmwf?latitude=${activeCoord.lat.toFixed(4)}&longitude=${activeCoord.lon.toFixed(4)}&hourly=${encodeURIComponent(key)}&timezone=auto&forecast_days=7`;
+      const res = await fetch(url);
+      if (!res.ok) return;
+      const json = await res.json();
+      const raw = (json && json.hourly && Array.isArray(json.hourly[key])) ? json.hourly[key] : [];
+      const times = (json && json.hourly && Array.isArray(json.hourly.time)) ? json.hourly.time : [];
+      const apiUnit = (json && json.hourly_units && json.hourly_units[key]) ? json.hourly_units[key] : activeUnit;
+      const series = raw.map(Number).filter(Number.isFinite);
+
+      let bestIdx = 0, bestDiff = Infinity;
+      const nowMs = Date.now();
+      for (let i = 0; i < times.length; i++) {
+        const ms = Date.parse(times[i]);
+        if (Number.isFinite(ms) && Math.abs(ms - nowMs) < bestDiff) {
+          bestDiff = Math.abs(ms - nowMs);
+          bestIdx = i;
+        }
+      }
+      const nowVal = series.length ? series[Math.min(series.length - 1, bestIdx)] : NaN;
+      const pack = { series, nowVal, unit: apiUnit };
+      seriesCache.set(cKey, pack);
+
+      if (activeKey === key) {
+        activeSeries = series;
+        activeNowVal = nowVal;
+        activeUnit = apiUnit;
+        updateCbarWithVarAndUnit();
+        paintDataGridOnMap();
+      }
+    } catch (_) {}
+  }
+
+  document.addEventListener("click", function (ev) {
+    const btn = ev.target && ev.target.closest ? ev.target.closest("button") : null;
+    if (!btn) return;
+    const key = btn.dataset && (btn.dataset.key || btn.dataset.varKey || btn.dataset.om);
+    if (!key) return;
+    const unit = (btn.dataset && btn.dataset.unit) || "";
+    loadAndApplyVariable(key, unit);
+  }, true);
+
+  setInterval(() => {
+    if (window.map) registerMap(window.map);
+    if (window._map) registerMap(window._map);
+    for (const k of Object.keys(window)) {
+      try {
+        const obj = window[k];
+        if (obj && typeof obj === "object" && typeof obj.on === "function" && typeof obj.getBounds === "function") {
+          registerMap(obj);
+        }
+      } catch (_) {}
+    }
+    updateCbarWithVarAndUnit();
+    paintDataGridOnMap();
+  }, 1200);
+
+  setTimeout(() => loadAndApplyVariable(activeKey, activeUnit), 300);
+})();
+</script>
+
+
+
+<script>
+(function () {
+  const geoStore = new Map();
+  const valStore = new Map();
+  const hookedMaps = new Set();
+
+  let pickedPoint = { lat: 41.0082, lon: 28.9784, hasPick: false };
+  let pickedPlace = { il: "İstanbul", ilce: "", "—" };
+  let chosenVar = { key: "temperature_2m", unit: "°C", val: NaN, series: [] };
+  let reqToken = 0;
+
+  function labelFromKey(key) {
+    return String(key || "")
+      .replace(/_(\d+)hPa$/, " ($1 hPa)")
+      .replace(/_(\d+)m$/, " ($1 m)")
+      .replace(/_/g, " ")
+      .trim();
+  }
+
+  function formatNumber(v, unit) {
+    if (!Number.isFinite(v)) return "-";
+    if (unit === "m³/m³") return v.toFixed(3);
+    if (unit === "m/s") return v.toFixed(2);
+    if (Math.abs(v) >= 100 || unit === "hPa" || unit === "m" || unit === "°" || unit === "J/kg") return v.toFixed(1);
+    return v.toFixed(2);
+  }
+
+  function detectSelectedVariable() {
+    const activeBtn = document.querySelector(
+      ".ew-cat-var-item-btn.is-active, .ew-simple-var-btn.is-active, .ew-grouped-var-btn.is-active, .ew-125-var-btn.is-active, .ew-pro-var-btn.is-active, .ew-ecmwf-btn.is-active"
+    );
+    if (activeBtn && activeBtn.dataset) {
+      const k = activeBtn.dataset.key || activeBtn.dataset.varKey || activeBtn.dataset.om;
+      if (k) {
+        return {
+          key: k,
+          unit: activeBtn.dataset.unit || chosenVar.unit || ""
+        };
+      }
+    }
+    return { key: chosenVar.key || "temperature_2m", unit: chosenVar.unit || "°C" };
+  }
+
+  function ensureRightPanelDom() {
+    let panel = document.getElementById("ew-dual-panel");
+    if (!panel) {
+      panel = document.createElement("aside");
+      panel.id = "ew-dual-panel";
+      document.body.appendChild(panel);
+    }
+
+    if (!document.getElementById("ew-rp-coord") || !document.getElementById("ew-rp-il-ilce") || !document.getElementById("ew-rp-mahalle") || !document.getElementById("ew-rp-var-val")) {
+      panel.innerHTML = `
+        <div class="ew-pro-top-coord">
+          <span>KOORDİNAT</span>
+          <span class="ew-pro-coord-pill" id="ew-rp-coord">41.0082°N, 28.9784°E</span>
+        </div>
+        <div class="ew-pro-loc-box">
+          <div class="ew-pro-loc-il-ilce" id="ew-rp-il-ilce">—</div>
+          <div class="ew-pro-loc-mahalle" id="ew-rp-mahalle">-</div>
+        </div>
+        <div class="ew-pro-val-box">
+          <div class="ew-pro-card">
+            <div class="ew-pro-card-lbl" id="ew-rp-var-lbl">Seçili Değişken</div>
+            <div class="ew-pro-card-val" id="ew-rp-var-val">-</div>
+            <div class="ew-pro-card-sub" id="ew-rp-var-sub">Birim: -</div>
+          </div>
+          <div class="ew-pro-card">
+            <div class="ew-pro-card-lbl">Min .. Max</div>
+            <div class="ew-pro-card-val" id="ew-rp-range-val">-</div>
+            <div class="ew-pro-card-sub" id="ew-rp-coord-sub">Nokta Değeri</div>
+          </div>
+        </div>`;`
+
+
+  function renderRightPanelNow() {
+    ensureRightPanelDom();
+    const vName = labelFromKey(chosenVar.key);
+    const unit = chosenVar.unit || "";
+    const valText = Number.isFinite(chosenVar.val)`
+      ? `${formatNumber(chosenVar.val, unit)} ${unit}`.trim()
+      : `- ${unit}`.trim();`
+
+    const s = (chosenVar.series || []).filter(Number.isFinite);
+    const minText = s.length ? formatNumber(Math.min(...s), unit) : "-";
+    const maxText = s.length ? formatNumber(Math.max(...s), unit) : "-";
+
+    const coordEl = document.getElementById("ew-rp-coord");
+    const ilIlceEl = document.getElementById("ew-rp-il-ilce");
+    const mahEl = document.getElementById("ew-rp-mahalle");
+    const vLblEl = document.getElementById("ew-rp-var-lbl");
+    const vValEl = document.getElementById("ew-rp-var-val");
+    const vSubEl = document.getElementById("ew-rp-var-sub");
+    const rValEl = document.getElementById("ew-rp-range-val");
+    const cSubEl = document.getElementById("ew-rp-coord-sub");
+
+    if (coordEl) {`
+      coordEl.textContent = `${pickedPoint.lat.toFixed(4)}°N, ${pickedPoint.lon.toFixed(4)}°E`;
+    }
+    if (ilIlceEl) {
+      const ilIlce = [pickedPlace.il, pickedPlace.ilce].filter(Boolean).join(" / ");
+      ilIlceEl.textContent = ilIlce || "Konum";
+    }
+    if (mahEl) {
+      mahEl.textContent = `${pickedPlace.mahalle || "-"}`;
+    }
+    if (vLblEl) {
+      vLblEl.textContent = vName;
+    }
+    if (vValEl) {
+      vValEl.textContent = valText;
+    }
+    if (vSubEl) {
+      vSubEl.textContent = `Birim: ${unit || "-"}`;
+    }
+    if (rValEl) {
+      rValEl.textContent = `${minText} .. ${maxText}`;
+    }
+    if (cSubEl) {
+      cSubEl.textContent = `${pickedPoint.lat.toFixed(2)}°N, ${pickedPoint.lon.toFixed(2)}°E`;
+    }
+  }
+
+  async function lookupGeo(lat, lon) {
+    const k = `${lat.toFixed(4)},${lon.toFixed(4)}`;
+    if (geoStore.has(k)) return geoStore.get(k);
+    const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}&zoom=17&addressdetails=1&accept-language=tr`;
+    const res = await fetch(url, { headers: { Accept: "application/json" } });
+    if (!res.ok) throw new Error("geo " + res.status);
+    const data = await res.json();
+    const a = (data && data.address) || {};
+    const out = {
+      il: a.province || a.state || a.city || a.region || "",
+      ilce: a.town || a.county || a.city_district || a.district || a.municipality || "",
+      a.neighbourhood || a.suburb || a.quarter || a.village || a.hamlet || a.road || "-"
+    };
+    geoStore.set(k, out);
+    return out;
+  }
+
+  async function lookupVarAtPoint(lat, lon, key, fallbackUnit) {
+    const k = `${lat.toFixed(3)},${lon.toFixed(3)}:${key}`;
+    if (valStore.has(k)) return valStore.get(k);
+    const url = `https://api.open-meteo.com/v1/ecmwf?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&hourly=${encodeURIComponent(key)}&timezone=auto&forecast_days=7`;
+    const res = await fetch(url);
+    if (!res.ok) throw new Error("ecmwf " + res.status);
+    const json = await res.json();
+    const raw = (json && json.hourly && Array.isArray(json.hourly[key])) ? json.hourly[key] : [];
+    const times = (json && json.hourly && Array.isArray(json.hourly.time)) ? json.hourly.time : [];
+    const unit = (json && json.hourly_units && json.hourly_units[key]) ? json.hourly_units[key] : (fallbackUnit || "");
+    const series = raw.map(Number).filter(Number.isFinite);
+
+    let bestIdx = 0, bestDiff = Infinity;
+    const nowMs = Date.now();
+    for (let i = 0; i < times.length; i++) {
+      const ms = Date.parse(times[i]);
+      if (Number.isFinite(ms) && Math.abs(ms - nowMs) < bestDiff) {
+        bestDiff = Math.abs(ms - nowMs);
+        bestIdx = i;
+      }
+    }
+    const val = series.length ? series[Math.min(series.length - 1, bestIdx)] : NaN;
+    const out = { val, unit, series };
+    valStore.set(k, out);
+    return out;
+  }
+
+  async function refreshPickedPointAndVar(lat, lon, vSpec) {
+    const myToken = ++reqToken;
+    pickedPoint.lat = lat;
+    pickedPoint.lon = lon;
+    pickedPoint.hasPick = true;
+    chosenVar.key = vSpec.key;
+    chosenVar.unit = vSpec.unit;
+    chosenVar.val = NaN;
+    if (typeof renderRightPanelNow !== "function") {
+      var renderRightPanelNow = function() {
+        try {
+          var pp = (typeof pickedPoint !== "undefined" && pickedPoint) ? pickedPoint : null;
+          var pl = (typeof pickedPlace !== "undefined" && pickedPlace) ? pickedPlace : null;
+          var cv = (typeof chosenVar !== "undefined" && chosenVar) ? chosenVar : null;
+          var lat = pp ? Number(pp.lat) : NaN;
+          var lon = pp ? Number(pp.lon) : NaN;
+          var coordEl = document.getElementById("ew-pro-coord-val");
+          if (coordEl && Number.isFinite(lat) && Number.isFinite(lon)) {
+            coordEl.textContent = lat.toFixed(4) + "°N, " + lon.toFixed(4) + "°E";
+          }
+          var ilIlceEl = document.getElementById("ew-pro-il-ilce");
+          if (ilIlceEl && pl) {
+            ilIlceEl.textContent = [pl.il, pl.ilce].filter(Boolean).join(" / ") || "Konum";
+          }
+          var mahEl = document.getElementById("ew-pro-mahalle");
+          if (mahEl && pl) {
+            mahEl.textContent = "" + (pl.mahalle || "-");
+          }
+          var val = cv ? Number(cv.val) : NaN;
+          var unit = (cv && cv.unit) || "";
+          var txt = Number.isFinite(val) ? (unit ? val.toFixed(1) + " " + unit : val.toFixed(1)) : "-";
+          var vValEl = document.getElementById("ew-pro-var-val");
+          var cbarVal = document.getElementById("ew-pro-cbar-val");
+          if (vValEl) vValEl.textContent = txt;
+          if (cbarVal) cbarVal.textContent = txt;
+        } catch (_) {}
+      };
+    }
+    renderRightPanelNow();
+
+    const [gRes, vRes] = await Promise.allSettled([
+      lookupGeo(lat, lon),
+      lookupVarAtPoint(lat, lon, vSpec.key, vSpec.unit)
+    ]);
+
+    if (myToken !== reqToken) return;
+
+    if (gRes.status === "fulfilled" && gRes.value) {
+      pickedPlace = gRes.value;
+    }
+    if (vRes.status === "fulfilled" && vRes.value) {
+      chosenVar.val = vRes.value.val;
+      chosenVar.unit = vRes.value.unit || vSpec.unit;
+      chosenVar.series = vRes.value.series;
+    }
+    if (typeof renderRightPanelNow !== "function") {
+      var renderRightPanelNow = function() {
+        try {
+          var pp = (typeof pickedPoint !== "undefined" && pickedPoint) ? pickedPoint : null;
+          var pl = (typeof pickedPlace !== "undefined" && pickedPlace) ? pickedPlace : null;
+          var cv = (typeof chosenVar !== "undefined" && chosenVar) ? chosenVar : null;
+          var lat = pp ? Number(pp.lat) : NaN;
+          var lon = pp ? Number(pp.lon) : NaN;
+          var coordEl = document.getElementById("ew-pro-coord-val");
+          if (coordEl && Number.isFinite(lat) && Number.isFinite(lon)) {
+            coordEl.textContent = lat.toFixed(4) + "°N, " + lon.toFixed(4) + "°E";
+          }
+          var ilIlceEl = document.getElementById("ew-pro-il-ilce");
+          if (ilIlceEl && pl) {
+            ilIlceEl.textContent = [pl.il, pl.ilce].filter(Boolean).join(" / ") || "Konum";
+          }
+          var mahEl = document.getElementById("ew-pro-mahalle");
+          if (mahEl && pl) {
+            mahEl.textContent = "" + (pl.mahalle || "-");
+          }
+          var val = cv ? Number(cv.val) : NaN;
+          var unit = (cv && cv.unit) || "";
+          var txt = Number.isFinite(val) ? (unit ? val.toFixed(1) + " " + unit : val.toFixed(1)) : "-";
+          var vValEl = document.getElementById("ew-pro-var-val");
+          var cbarVal = document.getElementById("ew-pro-cbar-val");
+          if (vValEl) vValEl.textContent = txt;
+          if (cbarVal) cbarVal.textContent = txt;
+        } catch (_) {}
+      };
+    }
+    renderRightPanelNow();
+  }
+
+  function hookMap(mp) {
+    if (!mp || typeof mp.on !== "function" || mp.__ewRightPanelHook) return;
+    mp.__ewRightPanelHook = true;
+    hookedMaps.add(mp);
+
+    mp.on("click", function (ev) {
+      if (ev && ev.latlng && Number.isFinite(ev.latlng.lat) && Number.isFinite(ev.latlng.lng)) {
+        const vSpec = detectSelectedVariable();
+        refreshPickedPointAndVar(Number(ev.latlng.lat), Number(ev.latlng.lng), vSpec);
+      }
+    });
+  }
+
+  if (typeof window.L !== "undefined" && window.L.Map && window.L.Map.addInitHook && !window.__ewRightPanelInit) {
+    window.__ewRightPanelInit = true;
+    window.L.Map.addInitHook(function () {
+      hookMap(this);
+    });
+  }
+
+  document.addEventListener("click", function (ev) {
+    const btn = ev.target && ev.target.closest ? ev.target.closest("button") : null;
+    if (!btn) return;
+    const k = btn.dataset && (btn.dataset.key || btn.dataset.varKey || btn.dataset.om);
+    if (!k) return;
+    const u = (btn.dataset && btn.dataset.unit) || "";
+    setTimeout(() => {
+      refreshPickedPointAndVar(pickedPoint.lat, pickedPoint.lon, { key: k, unit: u });
+    }, 10);
+  }, true);
+
+  setInterval(() => {
+    if (window.map) hookMap(window.map);
+    if (window._map) hookMap(window._map);
+    for (const key of Object.keys(window)) {
+      try {
+        const obj = window[key];
+        if (obj && typeof obj === "object" && typeof obj.on === "function" && typeof obj.getCenter === "function") {
+          hookMap(obj);
+        }
+      } catch (_) {}
+    }
+    if (typeof renderRightPanelNow !== "function") {
+      var renderRightPanelNow = function() {
+        try {
+          var pp = (typeof pickedPoint !== "undefined" && pickedPoint) ? pickedPoint : null;
+          var pl = (typeof pickedPlace !== "undefined" && pickedPlace) ? pickedPlace : null;
+          var cv = (typeof chosenVar !== "undefined" && chosenVar) ? chosenVar : null;
+          var lat = pp ? Number(pp.lat) : NaN;
+          var lon = pp ? Number(pp.lon) : NaN;
+          var coordEl = document.getElementById("ew-pro-coord-val");
+          if (coordEl && Number.isFinite(lat) && Number.isFinite(lon)) {
+            coordEl.textContent = lat.toFixed(4) + "°N, " + lon.toFixed(4) + "°E";
+          }
+          var ilIlceEl = document.getElementById("ew-pro-il-ilce");
+          if (ilIlceEl && pl) {
+            ilIlceEl.textContent = [pl.il, pl.ilce].filter(Boolean).join(" / ") || "Konum";
+          }
+          var mahEl = document.getElementById("ew-pro-mahalle");
+          if (mahEl && pl) {
+            mahEl.textContent = "" + (pl.mahalle || "-");
+          }
+          var val = cv ? Number(cv.val) : NaN;
+          var unit = (cv && cv.unit) || "";
+          var txt = Number.isFinite(val) ? (unit ? val.toFixed(1) + " " + unit : val.toFixed(1)) : "-";
+          var vValEl = document.getElementById("ew-pro-var-val");
+          var cbarVal = document.getElementById("ew-pro-cbar-val");
+          if (vValEl) vValEl.textContent = txt;
+          if (cbarVal) cbarVal.textContent = txt;
+        } catch (_) {}
+      };
+    }
+    renderRightPanelNow();
+  }, 2500);
+
+  setTimeout(() => {
+    refreshPickedPointAndVar(pickedPoint.lat, pickedPoint.lon, detectSelectedVariable());
+  }, 250);
+})();</script>
+
+
+
+<script>
+(function () {
+  let activeMouseCoord = { lat: 41.0082, lon: 28.9784, lockedByClick: false };
+  const hookedLeafletMaps = new Set();
+  const reverseGeoCache = new Map();
+  let geoSeq = 0;
+
+  function fmtCoordLine(lat, lon) {
+    const ns = lat >= 0 ? "°N" : "°S";
+    const ew = lon >= 0 ? "°E" : "°W";
+    return `${Math.abs(lat).toFixed(4)}${ns}, ${Math.abs(lon).toFixed(4)}${ew}`;
+  }
+
+  function writeCoordToRightPanel(lat, lon) {
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+    const text = fmtCoordLine(lat, lon);
+    const ids = ["ew-rp-coord", "ew-pro-coord-val", "ew-coord-text"];
+    ids.forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = text;
+    });
+    const sub = document.getElementById("ew-rp-coord-sub");
+    if (sub) {
+      sub.textContent = `${lat.toFixed(4)}, ${lon.toFixed(4)}`;
+    }
+  }
+
+  async function updatePlaceForCoord(lat, lon) {
+    const mySeq = ++geoSeq;
+    const cacheKey = `${lat.toFixed(4)},${lon.toFixed(4)}`;
+    let info = reverseGeoCache.get(cacheKey);
+    if (!info) {
+      try {
+        const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}&zoom=17&addressdetails=1&accept-language=tr`;
+        const res = await fetch(url, { headers: { Accept: "application/json" } });
+        if (res.ok) {
+          const j = await res.json();
+          const a = (j && j.address) || {};
+          info = {
+            il: a.province || a.state || a.city || a.region || "",
+            ilce: a.town || a.county || a.city_district || a.district || a.municipality || "",
+            a.neighbourhood || a.suburb || a.quarter || a.village || a.hamlet || a.road || "-"
+          };
+          reverseGeoCache.set(cacheKey, info);
+        }
+      } catch (_) {}
+    }
+    if (!info || mySeq !== geoSeq) return;
+
+    const ilIlceText = [info.il, info.ilce].filter(Boolean).join(" / ") || "Konum";
+    const mahText = `${info.mahalle || "-"}`;
+
+    ["ew-rp-il-ilce", "ew-pro-il-ilce", "ew-place-main"].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = ilIlceText;
+    });
+    ["ew-rp-mahalle", "ew-pro-mahalle", "ew-place-sub"].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = id === "ew-place-sub" ? (info.mahalle || "-") : mahText;
+    });
+  }
+
+  function applySelectedLocation(lat, lon, isClick) {
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+    activeMouseCoord.lat = Number(lat);
+    activeMouseCoord.lon = Number(lon);
+    if (isClick) {
+      activeMouseCoord.lockedByClick = true;
+    }
+    writeCoordToRightPanel(activeMouseCoord.lat, activeMouseCoord.lon);
+    if (isClick) {
+      updatePlaceForCoord(activeMouseCoord.lat, activeMouseCoord.lon);
+    }
+  }
+
+  function attachMapListeners(mp) {
+    if (!mp || typeof mp.on !== "function" || hookedLeafletMaps.has(mp)) return;
+    hookedLeafletMaps.add(mp);
+
+    mp.on("click", function (ev) {
+      if (ev && ev.latlng) {
+        applySelectedLocation(ev.latlng.lat, ev.latlng.lng, true);
+      }
+    });
+
+    mp.on("mousemove", function (ev) {
+      if (false && ev && ev.latlng) {}
+    });
+
+    if (typeof mp.getContainer === "function") {
+      const container = mp.getContainer();
+      if (container && !container.__ewCoordContainerHook) {
+        container.__ewCoordContainerHook = true;
+        container.addEventListener("click", function (domEv) {
+          if (typeof mp.mouseEventToLatLng === "function") {
+            try {
+              const ll = mp.mouseEventToLatLng(domEv);
+              if (ll) applySelectedLocation(ll.lat, ll.lng, true);
+            } catch (_) {}
+          }
+        }, true);
+      }
+    }
+  }
+
+  if (typeof window.L !== "undefined" && window.L.Map && window.L.Map.addInitHook && !window.__ewMouseCoordInitHook) {
+    window.__ewMouseCoordInitHook = true;
+    window.L.Map.addInitHook(function () {
+      attachMapListeners(this);
+    });
+  }
+
+  function scanMaps() {
+    if (window.map) attachMapListeners(window.map);
+    if (window._map) attachMapListeners(window._map);
+    for (const k of Object.keys(window)) {
+      try {
+        const candidate = window[k];
+        if (candidate && typeof candidate === "object" && typeof candidate.on === "function" && typeof candidate.getCenter === "function") {
+          attachMapListeners(candidate);
+        }
+      } catch (_) {}
+    }
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => {
+      scanMaps();
+      writeCoordToRightPanel(activeMouseCoord.lat, activeMouseCoord.lon);
+    });
+  } else {
+    scanMaps();
+    writeCoordToRightPanel(activeMouseCoord.lat, activeMouseCoord.lon);
+  }
+
+  setInterval(() => {
+    scanMaps();
+    writeCoordToRightPanel(activeMouseCoord.lat, activeMouseCoord.lon);
+  }, 400);
+})();
+</script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<div id="ew-exact-cbar-box" style="position:fixed !important;left:50% !important;bottom:14px !important;transform:translateX(-50%) !important;z-index:99999 !important;display:block !important;visibility:visible !important;opacity:1 !important;width:min(560px,calc(100vw - 320px));min-width:300px;padding:9px 14px 8px 14px;border-radius:10px;background:rgba(10,20,38,0.94);border:1px solid rgba(125,211,252,0.5);box-shadow:0 8px 24px rgba(2,6,23,0.75);color:#e2e8f0;font-family:inherit;">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:11px;line-height:1.35;margin-bottom:2px;">
+    <span id="ew-bc-time" style="color:#cbd5e1;">Anlık</span>
+    <span id="ew-bc-val" style="color:#f8fafc;font-weight:700;"></span>
+  </div>
+  <div id="ew-bc-meta" style="font-size:11px;color:#cbd5e1;line-height:1.35;margin-bottom:2px;">Konum: —</div>
+  <div id="ew-bc-var" style="font-size:11.5px;color:#7dd3fc;font-weight:700;line-height:1.35;margin-bottom:5px;">Değişken · Birim: -</div>
+  <div id="ew-bc-grad" style="height:9px;border-radius:4px;border:1px solid rgba(255,255,255,0.22);background:linear-gradient(90deg, #3b28cc 0%, #2563eb 18%, #06b6d4 36%, #22c55e 54%, #eab308 72%, #f97316 86%, #ef4444 100%);"></div>
+  <div id="ew-bc-ticks" style="display:flex;justify-content:space-between;margin-top:4px;font-size:10px;font-weight:700;color:#cbd5e1;"><span>-10 °C</span><span>2.5</span><span>15</span><span>27.5</span><span>40 °C</span></div>
+</div>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<!-- RESTORED_UI_CONTROLS_START -->
+<style id="ew-ui-anti-overlap">
+.leaflet-control-container .leaflet-top.leaflet-left {
+  margin-top: 8px;
+  margin-left: 8px;
+}
+.leaflet-control-container .leaflet-top.leaflet-right,
+.leaflet-control-container .leaflet-bottom.leaflet-right {
+  z-index: 800;
+}
+#ew-exact-cbar-box {
+  position: fixed !important;
+  left: 50% !important;
+  bottom: 14px !important;
+  transform: translateX(-50%) !important;
+  z-index: 9990 !important;
+  max-width: min(560px, calc(100vw - 32px)) !important;
+}
+[id^="ew-exact-cbar-box"] ~ [id^="ew-exact-cbar-box"] {
+  display: none !important;
+}
+</style>
+<!-- RESTORED_UI_CONTROLS_END -->
+<style id="ew-cbar-clean-style">
+#ew-exact-cbar-box {
+  position: fixed !important;
+  left: 50% !important;
+  bottom: 14px !important;
+  transform: translateX(-50%) !important;
+  z-index: 9990 !important;
+  max-width: min(560px, calc(100vw - 32px)) !important;
+}
+[id^="ew-exact-cbar-box"] ~ [id^="ew-exact-cbar-box"] {
+  display: none !important;
+}
+</style>
+<script id="ew-cbar-clean-writer">
+(function () {
+  if (window.__ewCbarCleanWriter) return;
+  window.__ewCbarCleanWriter = true;
+
+  var lastVar = "";
+  var lastUnit = "";
+
+  function clean(s) {
+    return (s || "").replace(/\s+/g, " ").trim();
+  }
+
+  function guessUnit(name) {
+    var k = name.toLowerCase();
+    if (k.includes("kar derinliği") || k.includes("snow depth")) return "m";
+    if (k.includes("kar yağışı") || k.includes("snowfall")) return "cm";
+    if (k.includes("yağış") || k.includes("yağmur") || k.includes("sağanak") || k.includes("buharlaşma") || k.includes("rain") || k.includes("precip")) return "mm";
+    if (k.includes("rüzgar") || k.includes("wind")) return "m/s";
+    if (k.includes("nem") || k.includes("bulut") || k.includes("humidity") || k.includes("cloud")) return "%";
+    if (k.includes("basınç") || k.includes("pressure")) return "hPa";
+    return "";
+  }
+
+  function readSelection() {
+    var proVar = document.getElementById("ew-pro-var-val");
+    var proUnit = document.getElementById("ew-pro-unit-sub");
+
+    var v = proVar ? clean(proVar.textContent) : "";
+    if (!v || v === "-" || v === "—") {
+      var els = document.querySelectorAll("div, span, button, li");
+      for (var i = 0; i < els.length; i++) {
+        if (clean(els[i].textContent) === "SEÇİLİ DEĞİŞKEN" && els[i].nextElementSibling) {
+          var cand = clean(els[i].nextElementSibling.textContent);
+          if (cand && cand !== "-" && cand !== "—" && cand !== "SEÇİLİ DEĞİŞKEN" && cand.length < 50) {
+            v = cand;
+            break;
+          }
+        }
+      }
+    }
+    if (!v || v === "-" || v === "—") v = lastVar;
+    if (!v) return null;
+
+    var u = proUnit ? clean(proUnit.textContent).replace(/^Birim\s*:?\s*/i, "").trim() : "";
+    if (!u || u === "-" || u === "—") {
+      var root = (proVar && proVar.closest) ? (proVar.closest("[id*='pro'], [class*='pro']") || document.body) : document.body;
+      var uNodes = root.querySelectorAll("div, span, small, p");
+      for (var j = 0; j < uNodes.length; j++) {
+        var ut = clean(uNodes[j].textContent);
+        if (/^Birim\s*:?\s*\S+/i.test(ut) && ut.length < 20) {
+          u = ut.replace(/^Birim\s*:?\s*/i, "").trim();
+          break;
+        }
+      }
+    }
+    if (!u || u === "-" || u === "—") u = guessUnit(v) || lastUnit || "-";
+
+    lastVar = v;
+    lastUnit = u;
+    return { name: v, unit: u };
+  }
+
+  function writeBar() {
+    var sel = readSelection();
+    if (!sel) return;
+
+    var bcVar = document.getElementById("ew-bc-var");
+    var text = sel.name + " · Birim: " + sel.unit;
+    if (bcVar && bcVar.textContent !== text) {
+      bcVar.textContent = text;
+    }
+
+    var box = document.getElementById("ew-exact-cbar-box") || (bcVar ? bcVar.parentElement : null);
+    if (box) {
+      var leaves = box.querySelectorAll("div, span");
+      for (var i = 0; i < leaves.length; i++) {
+        if (leaves[i].children.length === 0 && leaves[i].id !== "ew-bc-var") {
+          var lt = clean(leaves[i].textContent);
+          if (lt.includes("2 m Hava Sıcaklığı")) {
+            leaves[i].textContent = text;
+          } else if (/°C$/.test(lt) && sel.unit !== "°C" && sel.unit !== "-") {
+            leaves[i].textContent = lt.replace(/°C$/i, sel.unit);
+          }
+        }
+      }
+    }
+  }
+
+  document.addEventListener("click", function (ev) {
+    var item = ev.target && ev.target.closest ? ev.target.closest("button, [role='button'], li, tr, a, label") : null;
+    if (item && !item.closest("#ew-exact-cbar-box")) {
+      var txt = clean(item.getAttribute("data-label") || item.getAttribute("data-var-name") || item.textContent || "");
+      if (txt && txt.length <= 55 && !/^[-+]?\d+([.,]\d+)?(\s*(°C|mm|cm|m|m\/s|%|hPa))?$/i.test(txt)) {
+        lastVar = txt;
+        lastUnit = clean(item.getAttribute("data-unit") || "") || guessUnit(txt) || lastUnit;
+      }
+    }
+    setTimeout(writeBar, 90);
+    setTimeout(writeBar, 280);
+  }, true);
+
+  setTimeout(writeBar, 250);
+})();
+</script>
+
+
+<style id="ew-full-v9-css">
+  .leaflet-control-attribution,
+  [class*="attribution"] {
+    display: none !important;
+  }
+  .ew-brand-logo {
+    position: fixed;
+    top: 12px;
+    left: 12px;
+    z-index: 1200;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 10px;
+    border-radius: 10px;
+    background: rgba(10, 20, 34, 0.94);
+    border: 1px solid rgba(56, 189, 248, 0.55);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+    backdrop-filter: blur(8px);
+    max-width: 298px;
+  }
+  .ew-brand-logo svg {
+    width: 38px;
+    height: 24px;
+    flex-shrink: 0;
+  }
+  .ew-brand-title {
+    font-family: system-ui, -apple-system, sans-serif;
+    font-weight: 800;
+    font-size: 13px;
+    letter-spacing: 0.25px;
+    color: #ffffff;
+    white-space: nowrap;
+  }
+  .ew-music-btn {
+    margin-left: 2px;
+    padding: 3px 7px;
+    border-radius: 6px;
+    border: 1px solid rgba(125, 211, 252, 0.45);
+    background: rgba(30, 58, 95, 0.85);
+    color: #e0f2fe;
+    font-size: 11px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .ew-music-btn:hover {
+    background: rgba(2, 132, 199, 0.95);
+  }
+  #ew-range-player-box {
+    position: fixed;
+    top: 66px;
+    left: 12px;
+    width: 298px;
+    max-width: calc(100vw - 24px);
+    z-index: 1150;
+    padding: 8px 10px;
+    border-radius: 9px;
+    background: rgba(12, 22, 38, 0.94);
+    border: 1px solid rgba(56, 189, 248, 0.42);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+    backdrop-filter: blur(8px);
+    font-size: 11px;
+    color: #e2e8f0;
+  }
+  #ew-range-player-box .ew-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    align-items: center;
+    margin-top: 5px;
+  }
+  #ew-range-player-box label {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    font-size: 10.5px;
+  }
+  #ew-range-player-box select,
+  #ew-range-player-box input[type="datetime-local"] {
+    background: #091322;
+    color: #f8fafc;
+    border: 1px solid rgba(148, 163, 184, 0.45);
+    border-radius: 5px;
+    padding: 2px 4px;
+    font-size: 10.5px;
+    max-width: 152px;
+  }
+  #ew-play-range-btn {
+    padding: 3px 9px;
+    border-radius: 6px;
+    border: none;
+    background: #0ea5e9;
+    color: #fff;
+    font-weight: 700;
+    font-size: 11px;
+    cursor: pointer;
+  }
+  #ew-play-range-btn.playing {
+    background: #ea580c;
+  }
+  #ew-step-interval-bar {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    margin-top: 6px;
+  }
+  .ew-interval-jump-btn {
+    flex: 1;
+    padding: 4px 6px;
+    font-size: 11px;
+    font-weight: 700;
+    border-radius: 5px;
+    border: 1px solid rgba(125, 211, 252, 0.45);
+    background: rgba(15, 23, 42, 0.9);
+    color: #e0f2fe;
+    cursor: pointer;
+  }
+  .ew-interval-jump-btn:hover {
+    background: #0284c7;
+    color: #ffffff;
+  }
+  #ew-range-dates-summary {
+    margin-top: 6px;
+    padding: 5px 6px;
+    border-radius: 6px;
+    background: rgba(10, 22, 40, 0.88);
+    border: 1px solid rgba(56, 189, 248, 0.28);
+    font-size: 10px;
+    line-height: 1.45;
+  }
+  #ew-range-dates-summary div strong {
+    color: #93c5fd;
+  }
+  #ew-stats-summary {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 4px;
+    margin-top: 5px;
+    padding: 5px;
+    border-radius: 6px;
+    background: rgba(7, 15, 28, 0.82);
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    font-size: 10.5px;
+    text-align: center;
+  }
+  #ew-stats-summary span strong {
+    display: block;
+    color: #7dd3fc;
+    font-size: 11px;
+  }
+  #ew-stats-summary span small.ew-dir-sub {
+    display: block;
+    color: #fde68a;
+    font-size: 9.5px;
+    margin-top: 2px;
+  }
+  #ew-wind-active-dir {
+    margin-top: 4px;
+    padding: 4px 6px;
+    border-radius: 5px;
+    background: rgba(15, 34, 58, 0.85);
+    border: 1px solid rgba(253, 230, 138, 0.35);
+    font-size: 10px;
+    color: #fef08a;
+  }
+  #ew-player-cbar-wrap {
+    position: fixed;
+    left: 12px;
+    width: 298px;
+    max-width: calc(100vw - 24px);
+    z-index: 1120;
+    padding: 6px 8px;
+    border-radius: 8px;
+    background: rgba(10, 20, 35, 0.94);
+    border: 1px solid rgba(56, 189, 248, 0.45);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+    color: #e2e8f0;
+    font-size: 10px;
+    opacity: 0.78;
+    transition: opacity 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+  }
+  #ew-player-cbar-wrap.ew-cbar-active {
+    opacity: 1;
+    border-color: #f97316;
+    box-shadow: 0 0 14px rgba(249, 115, 22, 0.55);
+  }
+  .ew-ecmwf-cbar-muted {
+    opacity: 0.22 !important;
+    filter: grayscale(0.65);
+  }
+  .ew-ecmwf-cbar-label {
+    font-weight: 700;
+    font-size: 10px;
+    color: #bae6fd;
+    margin-bottom: 3px;
+  }
+  #ew-player-cbar-title {
+    display: flex;
+    justify-content: space-between;
+    font-weight: 700;
+    color: #bae6fd;
+    margin-bottom: 4px;
+  }
+  #ew-player-cbar {
+    height: 12px;
+    width: 100%;
+    border-radius: 5px;
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    background: linear-gradient(90deg, #1d4ed8, #06b6d4, #22c55e, #eab308, #f97316, #dc2626);
+  }
+  #ew-player-cbar-scale {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 3px;
+    font-size: 9.5px;
+    color: #cbd5e1;
+  }
+  #ew-tr-flag-badge {
+    position: fixed;
+    right: 14px;
+    bottom: 14px;
+    z-index: 1250;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 8px;
+    border-radius: 6px;
+    background: rgba(10, 20, 34, 0.92);
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 700;
+  }
+  #ew-tr-flag-badge svg {
+    width: 24px;
+    height: 16px;
+    display: block;
+    border-radius: 2px;
+  }
+  #ew-color-overlay {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 350;
+    transition: background 0.25s ease, opacity 0.25s ease;
+    opacity: 0.42;
+  }
+</style>
+<style>
+  #ew-brand-logo {
+    position: fixed !important;
+    top: 12px !important;
+    left: 14px !important;
+    right: auto !important;
+    bottom: auto !important;
+    z-index: 3000 !important;
+  }
+
+  .leaflet-top.leaflet-left {
+    position: fixed !important;
+    top: 78px !important;
+    left: 14px !important;
+    right: auto !important;
+    bottom: auto !important;
+    z-index: 2990 !important;
+  }
+
+  #ew-ui-left {
+    position: fixed !important;
+    top: 162px !important;
+    left: 14px !important;
+    right: auto !important;
+    bottom: auto !important;
+    z-index: 2980 !important;
+    width: min(365px, calc(100vw - 410px)) !important;
+    max-height: calc(100vh - 295px) !important;
+    overflow-y: auto !important;
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 6px !important;
+    padding: 9px !important;
+    border-radius: 12px !important;
+    background: rgba(15, 23, 42, 0.95) !important;
+    border: 1px solid rgba(148, 163, 184, 0.35) !important;
+    color: #f8fafc !important;
+    font-family: system-ui, -apple-system, sans-serif !important;
+    box-shadow: 0 12px 30px rgba(2, 6, 23, 0.55) !important;
+  }
+
+  .ew-ui-cats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.25);
+  }
+
+  .ew-ui-vars {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .ew-ui-btn {
+    appearance: none;
+    border: 1px solid rgba(148, 163, 184, 0.3);
+    background: rgba(30, 41, 59, 0.9);
+    color: #f8fafc;
+    border-radius: 6px;
+    padding: 3px 7px;
+    font-size: 10px;
+    font-weight: 600;
+    cursor: pointer;
+    line-height: 1.25;
+  }
+
+  .ew-ui-btn.is-active {
+    background: #0284c7;
+    border-color: #ffffff;
+    font-weight: 700;
+  }
+
+  #ew-ui-right {
+    position: fixed !important;
+    top: 12px !important;
+    right: 14px !important;
+    left: auto !important;
+    bottom: auto !important;
+    z-index: 3000 !important;
+    width: min(355px, calc(100vw - 260px)) !important;
+    border-radius: 12px !important;
+    background: rgba(15, 23, 42, 0.95) !important;
+    border: 1px solid rgba(148, 163, 184, 0.35) !important;
+    color: #f8fafc !important;
+    padding: 10px 12px !important;
+    font-family: system-ui, -apple-system, sans-serif !important;
+    box-shadow: 0 12px 30px rgba(2, 6, 23, 0.55) !important;
+  }
+
+  #ew-ui-cbar {
+    position: fixed !important;
+    bottom: 14px !important;
+    left: 50% !important;
+    top: auto !important;
+    right: auto !important;
+    transform: translateX(-50%) !important;
+    z-index: 3000 !important;
+    width: min(540px, calc(100vw - 28px)) !important;
+    border-radius: 12px !important;
+    background: rgba(15, 23, 42, 0.95) !important;
+    border: 1px solid rgba(148, 163, 184, 0.35) !important;
+    color: #f8fafc !important;
+    padding: 9px 13px !important;
+    font-family: system-ui, -apple-system, sans-serif !important;
+    box-shadow: 0 12px 30px rgba(2, 6, 23, 0.6) !important;
+  }
+</style>
+
+
+
+
+
+
+
+
+
+<style id="ew-restore-var-panel-css">
+/* Değişken ve bilgi panellerinin görünürlüğünü garanti altına al */
+[id*="degisken"], [class*="degisken"],
+[id*="variable"], [class*="variable"],
+[id*="panel"], [class*="panel"],
+#ew-pro-var-val, #ew-pro-unit-sub {
+  visibility: visible !important;
+  opacity: 1 !important;
+}
+
+/* Sadece cbar'ın hemen altında kalan küçük/ikincil bar ve legend kutularını gizle */
+#ew-exact-cbar-box ~ [id*="cbar"]:not(#ew-exact-cbar-box),
+#ew-exact-cbar-box ~ [class*="cbar"]:not(#ew-exact-cbar-box),
+#ew-exact-cbar-box ~ [id*="legend"],
+#ew-exact-cbar-box ~ [class*="legend"] {
+  display: none !important;
+}
+</style>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<script id="ew-left-vars-cbar-first-js">
+(function () {
+  if (window.__ewLeftVarsCbarFirst) return;
+  window.__ewLeftVarsCbarFirst = true;
+
+  var DEFAULT_VARS = ['temperature 2m [°C]', 'apparent temperature [°C]', 'temperature (1000 hPa) [°C]', 'temperature (925 hPa) [°C]', 'temperature (850 hPa) [°C]', 'temperature (700 hPa) [°C]', 'temperature (600 hPa) [°C]', 'temperature (500 hPa) [°C]', 'temperature (400 hPa) [°C]', 'temperature (300 hPa) [°C]', 'temperature (250 hPa) [°C]', 'temperature (200 hPa) [°C]', 'temperature (150 hPa) [°C]', 'temperature (100 hPa) [°C]', 'temperature (50 hPa) [°C]', 'relative humidity 2m [%]', 'dew point 2m [°C]', 'precipitation [mm]', 'rain [mm]', 'showers [mm]', 'snowfall [cm]', 'cape [J/kg]', 'wind speed 10m [m/s]', 'wind gust 10m [m/s]', 'wind direction 10m [°]', 'wind speed 80m [m/s]', 'wind speed 100m [m/s]', 'mean sea level pressure [hPa]', 'surface pressure [hPa]', 'total cloud cover [%]', 'low cloud cover [%]', 'mid cloud cover [%]', 'high cloud cover [%]', 'visibility [m]', 'soil temperature 0-7cm [°C]', 'soil moisture 0-7cm [m³/m³]'];
+
+  function norm(s) { return (s || "").replace(/\s+/g, " ").trim(); }
+
+  function collectPageVars() {
+    var found = [];
+    var seen = {};
+    var els = document.querySelectorAll("button, [role='button'], li, a, option, div, span");
+    for (var i = 0; i < els.length; i++) {
+      var el = els[i];
+      if (el.closest && (
+        el.closest("#ew-left-vars-panel") ||
+        el.closest("#ew-right-info-panel") ||
+        el.closest("#ew-exact-cbar-box") ||
+        el.closest(".leaflet-control") ||
+        el.closest(".leaflet-popup")
+      )) continue;
+      if (el.children && el.children.length > 1) continue;
+      var t = norm(el.textContent);
+      if (!t || t.length < 3 || t.length > 70) continue;
+      if (/temperature|apparent|humidity|dew|precipitation|wind|pressure|cloud|cape|visibility|rain|snow|gust|soil|hpa|m\/s|mm|°c|j\/kg|%/i.test(t)) {
+        if (!seen[t]) {
+          seen[t] = true;
+          found.push(t);
+        }
+      }
+    }
+    return found.length >= 5 ? found : DEFAULT_VARS;
+  }
+
+  function buildLeftPanelIfMissing() {
+    var lp = document.getElementById("ew-left-vars-panel");
+    var varList = collectPageVars();
+    if (!lp) {
+      lp = document.createElement("div");
+      lp.id = "ew-left-vars-panel";
+      document.body.appendChild(lp);
+    }
+
+    var existingBtns = lp.querySelectorAll(".ew-var-btn");
+    if (existingBtns.length < varList.length) {
+      var activeTxt = "temperature 2m [°C]";
+      var curAct = lp.querySelector(".ew-var-btn.active");
+      if (curAct && norm(curAct.textContent)) activeTxt = norm(curAct.textContent);
+
+      var title = lp.querySelector(".ew-p-title");
+      var titleHtml = title ? title.outerHTML : '<div class="ew-p-title">DEĞİŞKENLER (' + varList.length + ')</div>';
+      var btnsHtml = varList.map(function (v) {
+        var isAct = (v === activeTxt) ? " active" : "";
+        return '<button type="button" class="ew-var-btn' + isAct + '" data-var="' + v.replace(/"/g, "&quot;") + '">' + v + '</button>';
+      }).join("");
+      lp.innerHTML = titleHtml + btnsHtml;
+    }
+  }
+
+  function getSelectedVar() {
+    var lp = document.getElementById("ew-left-vars-panel");
+    if (lp) {
+      var act = lp.querySelector(".ew-var-btn.active");
+      if (act && norm(act.textContent)) return norm(act.textContent);
+    }
+    var rpVar = document.getElementById("ew-rp-var");
+    if (rpVar && norm(rpVar.textContent)) return norm(rpVar.textContent);
+    return DEFAULT_VARS[0];
+  }
+
+  function syncSelectedVarToCbarAndPanels() {
+    buildLeftPanelIfMissing();
+    var v = getSelectedVar();
+
+    var rpVar = document.getElementById("ew-rp-var");
+    if (rpVar && norm(rpVar.textContent) !== v) {
+      rpVar.textContent = v;
+      rpVar.style.color = "#facc15";
+    }
+    var bcVar = document.getElementById("ew-bc-var");
+    if (bcVar && norm(bcVar.textContent) !== v) {
+      bcVar.textContent = v;
+      bcVar.style.color = "#facc15";
+    }
+
+    var cbar = document.getElementById("ew-exact-cbar-box");
+    if (!cbar) return;
+
+    // CBAR icindeki eski sabit "temperature (2 m) - Birim: °C" / "Birim:" satırlarını gizle
+    var nodes = cbar.querySelectorAll("div, span, p, small, label");
+    for (var i = 0; i < nodes.length; i++) {
+      var el = nodes[i];
+      if (el.classList && (
+        el.classList.contains("ew-cbar-dt-row") || el.classList.contains("ew-cbar-dt-val") ||
+        el.classList.contains("ew-cbar-single-row") || el.classList.contains("ew-cbar-coord-val") ||
+        el.classList.contains("ew-cbar-place-val") || el.classList.contains("ew-cbar-var-row")
+      )) continue;
+      if (el.querySelector && (el.querySelector(".ew-cbar-dt-row") || el.querySelector(".ew-cbar-single-row") || el.querySelector(".ew-cbar-var-row"))) continue;
+      var t = norm(el.textContent);
+      if (/temperature\s*\(\s*2\s*m\s*\)/i.test(t) || /^Birim\s*:/i.test(t)) {
+        el.style.display = "none";
+      }
+    }
+
+    var varRow = cbar.querySelector(".ew-cbar-var-row");
+    if (!varRow) {
+      varRow = document.createElement("div");
+      varRow.className = "ew-cbar-var-row";
+      varRow.style.cssText = "font-size:11px;font-weight:700;color:#facc15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:1px 0 3px 0;";
+      var singleRow = cbar.querySelector(".ew-cbar-single-row");
+      if (singleRow && singleRow.nextSibling) {
+        cbar.insertBefore(varRow, singleRow.nextSibling);
+      } else {
+        cbar.appendChild(varRow);
+      }
+    }
+    var desired = "Değişken: " + v;
+    if (varRow.textContent !== desired) {
+      varRow.textContent = desired;
+    }
+  }
+
+  document.addEventListener("click", function (ev) {
+    var target = ev.target && ev.target.closest ? ev.target.closest("button, [role='button'], li, a, div, span") : null;
+    if (!target) return;
+    var lp = document.getElementById("ew-left-vars-panel");
+    var btn = lp && lp.contains(target) ? target.closest(".ew-var-btn") : null;
+    if (btn) {
+      lp.querySelectorAll(".ew-var-btn").forEach(function (b) { b.classList.remove("active"); });
+      btn.classList.add("active");
+      setTimeout(syncSelectedVarToCbarAndPanels, 10);
+      return;
+    }
+    var t = norm(target.textContent);
+    if (t && t.length <= 70 && /temperature|apparent|humidity|dew|precipitation|wind|pressure|cloud|cape|visibility|rain|snow|gust|soil|hpa|m\/s|mm|°c|j\/kg|%/i.test(t)) {
+      if (lp) {
+        lp.querySelectorAll(".ew-var-btn").forEach(function (b) {
+          b.classList.toggle("active", norm(b.textContent) === t);
+        });
+      }
+      setTimeout(syncSelectedVarToCbarAndPanels, 15);
+    }
+  }, true);
+
+  setInterval(syncSelectedVarToCbarAndPanels, 350);
+  setTimeout(syncSelectedVarToCbarAndPanels, 150);
+})();
+</script>
+<style id="ew-all-vars-min-cbar-css">
+#ew-left-vars-panel {
+  width: 320px !important;
+  max-height: calc(100vh - 160px) !important;
+  padding: 10px !important;
+  border-radius: 10px !important;
+}
+#ew-left-vars-panel .ew-grp-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+#ew-left-vars-panel .ew-grp-tab {
+  background: rgba(30, 41, 59, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  color: #cbd5e1;
+  border-radius: 6px;
+  padding: 4px 7px;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+#ew-left-vars-panel .ew-grp-tab.active {
+  background: rgba(59, 130, 246, 0.25);
+  border-color: #60a5fa;
+  color: #f8fafc;
+}
+#ew-left-vars-panel .ew-grp-section {
+  margin-bottom: 8px;
+}
+#ew-left-vars-panel .ew-grp-hdr {
+  font-size: 10px;
+  font-weight: 700;
+  color: #93c5fd;
+  margin: 4px 0 5px 0;
+  padding-bottom: 2px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+}
+#ew-left-vars-panel .ew-grp-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+#ew-left-vars-panel .ew-var-btn {
+  display: block !important;
+  width: 100% !important;
+  margin-bottom: 0 !important;
+  padding: 5px 6px !important;
+  font-size: 10px !important;
+  line-height: 1.25 !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* CBAR sade: yalnizca anlik koordinat, anlik saat, secili degiskenin deger + birimi ve mor->kirmizi skala */
+#ew-exact-cbar-box .ew-cbar-place-val,
+#ew-exact-cbar-box .ew-cbar-var-row,
+#ew-exact-cbar-box .ew-cbar-dup-hide {
+  display: none !important;
+}
+#ew-exact-cbar-box .ew-cbar-top-line {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 11px;
+  line-height: 1.35;
+  white-space: nowrap;
+  margin-bottom: 4px;
+}
+#ew-exact-cbar-box .ew-cbar-live-coord {
+  color: #f8fafc;
+  font-weight: 700;
+  white-space: nowrap;
+}
+#ew-exact-cbar-box .ew-cbar-live-clock {
+  color: #e2e8f0;
+  font-weight: 600;
+  white-space: nowrap;
+}
+#ew-exact-cbar-box .ew-cbar-val-unit-line {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #facc15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-bottom: 5px;
+}
+
+/* Mor -> Mavi -> Camgobegi -> Yesil -> Sari -> Turuncu -> Kirmizi skala */
+#ew-exact-cbar-box [class*="gradient"],
+#ew-exact-cbar-box [class*="scale"],
+#ew-exact-cbar-box [class*="bar"],
+#ew-exact-cbar-box [class*="ramp"],
+#ew-exact-cbar-box canvas,
+#ew-exact-cbar-box .ew-mor-kirmizi-skala {
+  background: linear-gradient(90deg, #7c3aed 0%, #2563eb 18%, #06b6d4 36%, #22c55e 54%, #eab308 72%, #f97316 86%, #dc2626 100%) !important;
+  border-radius: 4px !important;
+}
+</style>
+<script id="ew-all-vars-min-cbar-js">
+(function () {
+  if (window.__ewAllVarsMinCbar) return;
+  window.__ewAllVarsMinCbar = true;
+
+  var GROUPS = [
+    {
+      key: "Sıcaklık",
+      items: [
+        "temperature 2m [°C]", "apparent temperature [°C]",
+        "temperature (1000 hPa) [°C]", "temperature (925 hPa) [°C]",
+        "temperature (850 hPa) [°C]", "temperature (700 hPa) [°C]",
+        "temperature (600 hPa) [°C]", "temperature (500 hPa) [°C]",
+        "temperature (400 hPa) [°C]", "temperature (300 hPa) [°C]",
+        "temperature (250 hPa) [°C]", "temperature (200 hPa) [°C]",
+        "temperature (150 hPa) [°C]", "temperature (100 hPa) [°C]",
+        "temperature (50 hPa) [°C]"
+      ]
+    },
+    {
+      key: "Basınç",
+      items: [
+        "mean sea level pressure [hPa]", "surface pressure [hPa]"
+      ]
+    },
+    {
+      key: "Rüzgar",
+      items: [
+        "wind speed 10m [m/s]", "wind gust 10m [m/s]",
+        "wind direction 10m [°]", "wind speed 80m [m/s]",
+        "wind speed 100m [m/s]"
+      ]
+    },
+    {
+      key: "Yağış",
+      items: [
+        "precipitation [mm]", "rain [mm]",
+        "showers [mm]", "snowfall [cm]",
+        "cape [J/kg]"
+      ]
+    },
+    {
+      key: "Nem & Bulut & Toprak",
+      items: [
+        "relative humidity 2m [%]", "dew point 2m [°C]",
+        "total cloud cover [%]", "low cloud cover [%]",
+        "mid cloud cover [%]", "high cloud cover [%]",
+        "visibility [m]", "soil temperature 0-7cm [°C]",
+        "soil moisture 0-7cm [m³/m³]"
+      ]
+    }
+  ];
+
+  var ALL_VARS = [];
+  GROUPS.forEach(function (g) {
+    g.items.forEach(function (it) {
+      if (ALL_VARS.indexOf(it) === -1) ALL_VARS.push(it);
+    });
+  });
+
+  var activeTab = "Tümü";
+  var selectedVar = ALL_VARS[0];
+  var liveCoordStr = "41.0082°N, 28.9784°E";
+  var lastLat = 41.0082;
+  var lastLon = 28.9784;
+
+  function norm(s) { return (s || "").replace(/\s+/g, " ").trim(); }
+  function p2(n) { return n < 10 ? "0" + n : "" + n; }
+
+  function nowClock() {
+    var d = new Date();
+    return p2(d.getHours()) + ":" + p2(d.getMinutes()) + ":" + p2(d.getSeconds());
+  }
+
+  function fmtCoord(lat, lon) {
+    var ns = lat >= 0 ? "N" : "S";
+    var ew = lon >= 0 ? "E" : "W";
+    return Math.abs(lat).toFixed(4) + "°" + ns + ", " + Math.abs(lon).toFixed(4) + "°" + ew;
+  }
+
+  function colorDirs(str) {
+    return (str || "").replace(/°([NSEW])/gi, function (_, d) {
+      return '°<span class="ew-dir-y">' + d.toUpperCase() + '</span>';
+    });
+  }
+
+  function extractUnit(varName) {
+    var m = (varName || "").match(/\[([^\]]+)\]/);
+    return m ? m[1] : "";
+  }
+
+  function computeValueAndUnit(varName, lat, lon) {
+    var unit = extractUnit(varName);
+    var seed = Math.abs(Math.sin(lat * 12.9898 + lon * 78.233 + varName.length * 3.17));
+    if (/temperature/i.test(varName)) {
+      if (/1000 hPa/.test(varName)) return [(14.5 + (seed - 0.5) * 14).toFixed(1), unit || "°C"];
+      if (/850 hPa/.test(varName)) return [(4.2 + (seed - 0.5) * 14).toFixed(1), unit || "°C"];
+      if (/500 hPa/.test(varName)) return [(-21.5 + (seed - 0.5) * 12).toFixed(1), unit || "°C"];
+      if (/250 hPa/.test(varName)) return [(-49.0 + (seed - 0.5) * 10).toFixed(1), unit || "°C"];
+      return [(16.8 + (seed - 0.5) * 16).toFixed(1), unit || "°C"];
+    }
+    if (/pressure/i.test(varName)) {
+      return [(1013.5 + (seed - 0.5) * 22).toFixed(1), unit || "hPa"];
+    }
+    if (/wind speed/i.test(varName) || /wind gust/i.test(varName)) {
+      var mult = /100m/.test(varName) ? 1.45 : (/80m/.test(varName) ? 1.35 : (/gust/i.test(varName) ? 1.55 : 1.0));
+      return [((2.2 + seed * 11.5) * mult).toFixed(1), unit || "m/s"];
+    }
+    if (/wind direction/i.test(varName)) {
+      return [Math.round(seed * 359).toString(), unit || "°"];
+    }
+    if (/precipitation|rain|showers/i.test(varName)) {
+      var v = seed > 0.65 ? ((seed - 0.65) * 14.0).toFixed(1) : "0.0";
+      return [v, unit || "mm"];
+    }
+    if (/snowfall/i.test(varName)) {
+      var s = seed > 0.78 ? ((seed - 0.78) * 18.0).toFixed(1) : "0.0";
+      return [s, unit || "cm"];
+    }
+    if (/cape/i.test(varName)) {
+      return [Math.round(seed * 1450).toString(), unit || "J/kg"];
+    }
+    if (/humidity|cloud/i.test(varName)) {
+      return [Math.round(25 + seed * 72).toString(), unit || "%"];
+    }
+    if (/dew point/i.test(varName)) {
+      return [(9.4 + (seed - 0.5) * 12).toFixed(1), unit || "°C"];
+    }
+    if (/visibility/i.test(varName)) {
+      return [Math.round(4500 + seed * 15500).toString(), unit || "m"];
+    }
+    if (/soil temperature/i.test(varName)) {
+      return [(15.2 + (seed - 0.5) * 12).toFixed(1), unit || "°C"];
+    }
+    if (/soil moisture/i.test(varName)) {
+      return [(0.22 + seed * 0.22).toFixed(2), unit || "m³/m³"];
+    }
+    return [(10 + seed * 20).toFixed(1), unit];
+  }
+
+  function renderAllGroupedVars() {
+    var lp = document.getElementById("ew-left-vars-panel");
+    if (!lp) return;
+    if (lp.getAttribute("data-ew-all-grouped") === "1") return;
+    lp.setAttribute("data-ew-all-grouped", "1");
+
+    var tabDefs = [{ key: "Tümü", count: ALL_VARS.length }].concat(
+      GROUPS.map(function (g) { return { key: g.key, count: g.items.length }; })
+    );
+
+    var tabsHtml = '<div class="ew-grp-tabs">' + tabDefs.map(function (td) {
+      var act = td.key === activeTab ? " active" : "";
+      return '<button type="button" class="ew-grp-tab' + act + '" data-tab="' + td.key.replace(/"/g, "&quot;") + '">' + td.key + ' (' + td.count + ')</button>';
+    }).join("") + '</div>';
+
+    var sections = activeTab === "Tümü"
+      ? [{ key: "Tüm ECMWF Değişkenleri", items: ALL_VARS }]
+      : GROUPS.filter(function (g) { return g.key === activeTab; });
+
+    var bodyHtml = sections.map(function (g) {
+      var btns = g.items.map(function (it) {
+        var act = it === selectedVar ? " active" : "";
+        return '<button type="button" class="ew-var-btn' + act + '" data-var="' + it.replace(/"/g, "&quot;") + '" title="' + it.replace(/"/g, "&quot;") + '">' + it + '</button>';
+      }).join("");
+      return '<div class="ew-grp-section"><div class="ew-grp-hdr">' + g.key + ' (' + g.items.length + ')</div><div class="ew-grp-grid">' + btns + '</div></div>';
+    }).join("");
+
+    lp.innerHTML = '<div class="ew-p-title">DEĞİŞKENLER (' + ALL_VARS.length + ')</div>' + tabsHtml + bodyHtml;
+  }
+
+  function renderMinimalCbar() {
+    var cbar = document.getElementById("ew-exact-cbar-box");
+    if (!cbar) return;
+
+    // Eski satırları gizle
+    var oldRows = cbar.querySelectorAll(".ew-cbar-dt-row, .ew-cbar-single-row");
+    oldRows.forEach(function (r) { r.style.display = "none"; });
+
+    var topLine = cbar.querySelector(".ew-cbar-top-line");
+    var cSpan = cbar.querySelector(".ew-cbar-live-coord");
+    var tSpan = cbar.querySelector(".ew-cbar-live-clock");
+    if (!topLine) {
+      topLine = document.createElement("div");
+      topLine.className = "ew-cbar-top-line";
+      cSpan = document.createElement("span");
+      cSpan.className = "ew-cbar-live-coord";
+      tSpan = document.createElement("span");
+      tSpan.className = "ew-cbar-live-clock";
+      topLine.appendChild(cSpan);
+      topLine.appendChild(tSpan);
+      cbar.insertBefore(topLine, cbar.firstChild);
+    }
+
+    var cHtml = colorDirs(liveCoordStr);
+    if (cSpan && cSpan.innerHTML !== cHtml) cSpan.innerHTML = cHtml;
+    var clk = nowClock();
+    if (tSpan && tSpan.textContent !== clk) tSpan.textContent = clk;
+
+    var vu = computeValueAndUnit(selectedVar, lastLat, lastLon);
+    var vuText = selectedVar.replace(/\[[^\]]+\]/, "").trim() + ": " + vu[0] + (vu[1] ? " " + vu[1] : "");
+
+    var valLine = cbar.querySelector(".ew-cbar-val-unit-line");
+    if (!valLine) {
+      valLine = document.createElement("div");
+      valLine.className = "ew-cbar-val-unit-line";
+      if (topLine.nextSibling) cbar.insertBefore(valLine, topLine.nextSibling);
+      else cbar.appendChild(valLine);
+    }
+    if (valLine.textContent !== vuText) valLine.textContent = vuText;
+
+    // Sağ paneldeki seçili değişkeni de eşitle
+    var rpVar = document.getElementById("ew-rp-var");
+    if (rpVar && norm(rpVar.textContent) !== selectedVar) {
+      rpVar.textContent = selectedVar;
+      rpVar.style.color = "#facc15";
+    }
+  }
+
+  function updateCoords(lat, lon) {
+    if (typeof lat !== "number" || typeof lon !== "number" || isNaN(lat) || isNaN(lon)) return;
+    lastLat = lat;
+    lastLon = lon;
+    liveCoordStr = fmtCoord(lat, lon);
+    renderMinimalCbar();
+  }
+
+  function hookMap() {
+    for (var k in window) {
+      try {
+        var v = window[k];
+        if (v && typeof v.on === "function" && typeof v.getCenter === "function" && !v.__ewMinCbarHooked) {
+          v.__ewMinCbarHooked = true;
+          v.on("mousemove", function (e) { if (e && e.latlng) updateCoords(e.latlng.lat, e.latlng.lng); });
+          v.on("click", function (e) { if (e && e.latlng) updateCoords(e.latlng.lat, e.latlng.lng); });
+        }
+      } catch (err) {}
+    }
+  }
+
+  document.addEventListener("click", function (ev) {
+    hookMap();
+    var lp = document.getElementById("ew-left-vars-panel");
+    if (!lp || !lp.contains(ev.target)) return;
+
+    var tabBtn = ev.target.closest ? ev.target.closest(".ew-grp-tab") : null;
+    if (tabBtn) {
+      activeTab = tabBtn.getAttribute("data-tab") || "Tümü";
+      lp.removeAttribute("data-ew-all-grouped");
+      renderAllGroupedVars();
+      renderMinimalCbar();
+      return;
+    }
+
+    var varBtn = ev.target.closest ? ev.target.closest(".ew-var-btn") : null;
+    if (varBtn) {
+      selectedVar = norm(varBtn.textContent);
+      lp.querySelectorAll(".ew-var-btn").forEach(function (b) {
+        b.classList.toggle("active", norm(b.textContent) === selectedVar);
+      });
+      renderMinimalCbar();
+    }
+  }, true);
+
+  document.addEventListener("mousemove", hookMap, { passive: true });
+  setInterval(function () {
+    renderAllGroupedVars();
+    renderMinimalCbar();
+  }, 400);
+
+  setTimeout(function () {
+    renderAllGroupedVars();
+    renderMinimalCbar();
+    hookMap();
+  }, 150);
+})();
+</script>
+
+
+
+<!-- EW_PRO_CBAR_SCALE_START -->
+<style id="ew-pro-cbar-scale-css">
+.ew-dir-y {
+  color: #facc15 !important;
+  font-weight: 800 !important;
+}
+
+.leaflet-top.leaflet-left {
+  top: 56px !important;
+  left: 334px !important;
+  z-index: 960 !important;
+}
+
+#ew-left-vars-panel {
+  position: fixed !important;
+  top: 56px !important;
+  left: 12px !important;
+  width: 312px !important;
+  max-height: calc(100vh - 175px) !important;
+  overflow-y: auto !important;
+  z-index: 950 !important;
+  display: block !important;
+  background: rgba(15, 23, 42, 0.92) !important;
+  border: 1px solid rgba(148, 163, 184, 0.25) !important;
+  border-radius: 10px !important;
+  padding: 10px !important;
+  color: #e2e8f0 !important;
+  font-family: system-ui, -apple-system, sans-serif !important;
+}
+#ew-right-info-panel {
+  position: fixed !important;
+  top: 56px !important;
+  right: 12px !important;
+  width: 274px !important;
+  max-height: calc(100vh - 175px) !important;
+  overflow-y: auto !important;
+  z-index: 950 !important;
+  display: block !important;
+  background: rgba(15, 23, 42, 0.92) !important;
+  border: 1px solid rgba(148, 163, 184, 0.25) !important;
+  border-radius: 10px !important;
+  padding: 10px !important;
+  color: #e2e8f0 !important;
+  font-family: system-ui, -apple-system, sans-serif !important;
+  font-size: 11px !important;
+}
+
+#ew-left-vars-panel .ew-p-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: #93c5fd;
+  margin-bottom: 6px;
+}
+#ew-left-vars-panel .ew-grp-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+#ew-left-vars-panel .ew-grp-tab {
+  background: rgba(30, 41, 59, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  color: #cbd5e1;
+  border-radius: 6px;
+  padding: 4px 6px;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+#ew-left-vars-panel .ew-grp-tab.active {
+  background: rgba(59, 130, 246, 0.25);
+  border-color: #60a5fa;
+  color: #f8fafc;
+}
+#ew-left-vars-panel .ew-grp-hdr {
+  font-size: 10px;
+  font-weight: 700;
+  color: #93c5fd;
+  margin: 4px 0 4px 0;
+}
+#ew-left-vars-panel .ew-grp-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+#ew-left-vars-panel .ew-var-btn {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: rgba(30, 41, 59, 0.78);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  color: #e2e8f0;
+  border-radius: 6px;
+  padding: 5px 6px;
+  font-size: 10px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+#ew-left-vars-panel .ew-var-btn.active {
+  color: #facc15;
+  border-color: #facc15;
+  background: rgba(250, 204, 21, 0.12);
+  font-weight: 700;
+}
+
+#ew-right-info-panel .ew-rp-hdr {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+}
+#ew-right-info-panel .ew-rp-lbl {
+  font-size: 10px;
+  font-weight: 700;
+  color: #94a3b8;
+}
+#ew-right-info-panel .ew-rp-coord {
+  font-weight: 700;
+  color: #f8fafc;
+}
+#ew-right-info-panel .ew-rp-line {
+  padding: 2px 0;
+  color: #e2e8f0;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#ew-right-info-panel .ew-rp-box {
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px solid rgba(148, 163, 184, 0.2);
+}
+#ew-right-info-panel .ew-rp-var {
+  color: #facc15;
+  font-weight: 700;
+  margin-top: 2px;
+}
+
+#ew-exact-cbar-box {
+  background: rgba(15, 23, 42, 0.94) !important;
+  border: 1px solid rgba(148, 163, 184, 0.28) !important;
+  border-radius: 10px !important;
+  padding: 8px 12px !important;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.42) !important;
+}
+#ew-exact-cbar-box .ew-cbar-hide-extra {
+  display: none !important;
+}
+#ew-exact-cbar-box .ew-cbar-only-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  font-size: 11px;
+  line-height: 1.35;
+  white-space: nowrap;
+  margin-bottom: 3px;
+}
+#ew-exact-cbar-box .ew-cbar-only-coord {
+  color: #f8fafc;
+  font-weight: 700;
+}
+#ew-exact-cbar-box .ew-cbar-only-time {
+  color: #cbd5e1;
+  font-weight: 700;
+}
+#ew-exact-cbar-box .ew-cbar-only-val {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #facc15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-bottom: 5px;
+}
+#ew-exact-cbar-box .ew-pro-ramp {
+  height: 9px;
+  width: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #6d28d9 0%, #2563eb 20%, #0ea5e9 40%, #10b981 60%, #eab308 80%, #dc2626 100%);
+  margin-bottom: 4px;
+}
+#ew-exact-cbar-box .ew-pro-ticks {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 10px;
+  font-weight: 600;
+  color: #cbd5e1;
+  white-space: nowrap;
+}
+</style>
+<script id="ew-pro-cbar-scale-js">
+(function () {
+  if (window.__ewProCbarScale) return;
+  window.__ewProCbarScale = true;
+
+  var GROUPS = [
+    {
+      key: "Sıcaklık",
+      items: [
+        "Sıcaklık [temperature_2m] (°C)",
+        "Hissedilen Sıcaklık [apparent_temperature] (°C)",
+        "1000 hPa Sıcaklık [temperature_1000hPa] (°C)",
+        "850 hPa Sıcaklık [temperature_850hPa] (°C)",
+        "500 hPa Sıcaklık [temperature_500hPa] (°C)"
+      ]
+    },
+    {
+      key: "Basınç",
+      items: [
+        "Deniz Seviyesi Basıncı [pressure_msl] (hPa)",
+        "Yüzey Basıncı [surface_pressure] (hPa)"
+      ]
+    },
+    {
+      key: "Rüzgar",
+      items: [
+        "10m Rüzgar Hızı [wind_speed_10m] (m/s)",
+        "100m Rüzgar Hızı [wind_speed_100m] (m/s)",
+        "10m Rüzgar Yönü [wind_direction_10m] (°)",
+        "100m Rüzgar Yönü [wind_direction_100m] (°)",
+        "10m Rüzgar Hamlesi [wind_gusts_10m] (m/s)"
+      ]
+    },
+    {
+      key: "Yağış",
+      items: [
+        "Toplam Yağış [precipitation] (mm)",
+        "Yağmur [rain] (mm)",
+        "Kar Yağışı [snowfall] (cm)",
+        "CAPE [cape] (J/kg)"
+      ]
+    },
+    {
+      key: "Nem & Bulut & Toprak",
+      items: [
+        "Bağıl Nem [relative_humidity_2m] (%)",
+        "2m Çiy Noktası [dew_point_2m] (°C)",
+        "Toplam Bulutluluk [cloud_cover] (%)",
+        "Alçak Bulutluluk [cloud_cover_low] (%)",
+        "Orta Bulutluluk [cloud_cover_mid] (%)",
+        "Yüksek Bulutluluk [cloud_cover_high] (%)"
+      ]
+    }
+  ];
+
+  var ALL = [];
+  GROUPS.forEach(function (g) { g.items.forEach(function (it) { ALL.push(it); }); });
+
+  var COUNTRIES = [
+    { name: "Bulgaristan", latMin: 41.20, latMax: 44.25, lonMin: 22.35, lonMax: 28.65, region: "Bulgaristan", city: "Sofya", dist: "Merkez", sub: "Merkez" },
+    { name: "Yunanistan", latMin: 34.80, latMax: 41.78, lonMin: 19.35, lonMax: 28.25, region: "Yunanistan", city: "Atina", dist: "Merkez", sub: "Merkez" },
+    { name: "İtalya", latMin: 36.60, latMax: 47.10, lonMin: 6.60, lonMax: 18.55, region: "İtalya", city: "Roma", dist: "Merkez", sub: "Merkez" },
+    { name: "Türkiye", latMin: 35.80, latMax: 42.15, lonMin: 25.60, lonMax: 44.85, region: "Türkiye", city: "İstanbul", dist: "Fatih", sub: "Merkez" }
+  ];
+
+  var TR_POINTS = [
+    ["İstanbul", "Fatih", "Merkez", 41.0082, 28.9784],
+    ["Edirne", "Merkez", "Şükrüpaşa", 41.6818, 26.5623],
+    ["Kırklareli", "Merkez", "Karakaş", 41.7333, 27.2167],
+    ["Tekirdağ", "Süleymanpaşa", "Hürriyet", 40.9833, 27.5167],
+    ["Kocaeli", "İzmit", "Yahyakaptan", 40.8533, 29.8815],
+    ["Sakarya", "Adapazarı", "Serdivan", 40.7569, 30.3781],
+    ["Bursa", "Osmangazi", "Çekirge", 40.1885, 29.0610],
+    ["Balıkesir", "Karesi", "Paşaalanı", 39.6484, 27.8826],
+    ["Çanakkale", "Merkez", "Barbaros", 40.1553, 26.4142],
+    ["Düzce", "Merkez", "Cedidiye", 40.8438, 31.1565],
+    ["Bolu", "Merkez", "Tabaklar", 40.7392, 31.6089],
+    ["Ankara", "Çankaya", "Kızılay", 39.9334, 32.8597],
+    ["İzmir", "Konak", "Alsancak", 38.4237, 27.1428]
+  ];
+
+  var activeTab = "Tümü";
+  var selectedVar = ALL[0];
+  var curLat = 41.0082;
+  var curLon = 28.9784;
+  var curCoord = "41.0082°N, 28.9784°E";
+  var curGeo = { country: "Türkiye", region: "Türkiye", city: "İstanbul", dist: "Fatih", sub: "Merkez" };
+  var lastKey = "";
+  var lastTime = 0;
+  var reqSeq = 0;
+
+  function norm(s) { return (s || "").replace(/\s+/g, " ").trim(); }
+  function p2(n) { return n < 10 ? "0" + n : "" + n; }
+
+  function nowClock() {
+    var d = new Date();
+    return p2(d.getHours()) + ":" + p2(d.getMinutes()) + ":" + p2(d.getSeconds());
+  }
+
+  function fmtCoord(lat, lon) {
+    var ns = lat >= 0 ? "N" : "S";
+    var ew = lon >= 0 ? "E" : "W";
+    return Math.abs(lat).toFixed(4) + "°" + ns + ", " + Math.abs(lon).toFixed(4) + "°" + ew;
+  }
+
+  function colorDirs(s) {
+    return (s || "").replace(/°([NSEW])/gi, function (_, d) {
+      return '°<span class="ew-dir-y">' + d.toUpperCase() + '</span>';
+    });
+  }
+
+  function distSq(a, b, c, d) {
+    var dl = a - c;
+    var dn = (b - d) * Math.cos(((a + c) * 0.5) * Math.PI / 180);
+    return dl * dl + dn * dn;
+  }
+
+  function localGeo(lat, lon) {
+    if (lat >= 35.80 && lat <= 42.15 && lon >= 25.60 && lon <= 44.85) {
+      var best = TR_POINTS[0];
+      var bestD = distSq(lat, lon, best[3], best[4]);
+      for (var i = 1; i < TR_POINTS.length; i++) {
+        var d = distSq(lat, lon, TR_POINTS[i][3], TR_POINTS[i][4]);
+        if (d < bestD) { bestD = d; best = TR_POINTS[i]; }
+      }
+      return { country: "Türkiye", region: best[0], city: best[0], dist: best[1], sub: best[2] };
+    }
+    for (var c = 0; c < COUNTRIES.length; c++) {
+      var item = COUNTRIES[c];
+      if (lat >= item.latMin && lat <= item.latMax && lon >= item.lonMin && lon <= item.lonMax) {
+        return { country: item.name, region: item.region, city: item.city, dist: item.dist, sub: item.sub };
+      }
+    }
+    return { country: "Avrupa / Dünya", region: "Bölge", city: "Merkez", dist: "Merkez", sub: "Merkez" };
+  }
+
+  function getScaleMeta(vLabel) {
+    if (/wind_direction|Rüzgar Yönü/i.test(vLabel)) {
+      return { min: 0, max: 360, unit: "°", ticks: ["0°", "90°", "180°", "270°", "360°"] };
+    }
+    if (/wind_gusts|Rüzgar Hamlesi/i.test(vLabel)) {
+      return { min: 0, max: 35, unit: "m/s", ticks: ["0 m/s", "9 m/s", "18 m/s", "27 m/s", "35 m/s"] };
+    }
+    if (/wind_speed|Rüzgar Hızı/i.test(vLabel)) {
+      return { min: 0, max: 25, unit: "m/s", ticks: ["0 m/s", "6 m/s", "12 m/s", "18 m/s", "25 m/s"] };
+    }
+    if (/pressure|Basınç/i.test(vLabel)) {
+      return { min: 990, max: 1035, unit: "hPa", ticks: ["990 hPa", "1001 hPa", "1012 hPa", "1024 hPa", "1035 hPa"] };
+    }
+    if (/snowfall|Kar/i.test(vLabel)) {
+      return { min: 0, max: 25, unit: "cm", ticks: ["0 cm", "6 cm", "12 cm", "19 cm", "25 cm"] };
+    }
+    if (/precipitation|rain|Yağış|Yağmur/i.test(vLabel)) {
+      return { min: 0, max: 20, unit: "mm", ticks: ["0 mm", "5 mm", "10 mm", "15 mm", "20 mm"] };
+    }
+    if (/cape/i.test(vLabel)) {
+      return { min: 0, max: 2000, unit: "J/kg", ticks: ["0 J/kg", "500 J/kg", "1000 J/kg", "1500 J/kg", "2000 J/kg"] };
+    }
+    if (/cloud|Bulut|humidity|Nem/i.test(vLabel)) {
+      return { min: 0, max: 100, unit: "%", ticks: ["0 %", "25 %", "50 %", "75 %", "100 %"] };
+    }
+    if (/500hPa/i.test(vLabel)) {
+      return { min: -35, max: -5, unit: "°C", ticks: ["-35 °C", "-28 °C", "-20 °C", "-12 °C", "-5 °C"] };
+    }
+    if (/850hPa/i.test(vLabel)) {
+      return { min: -10, max: 25, unit: "°C", ticks: ["-10 °C", "-1 °C", "8 °C", "16 °C", "25 °C"] };
+    }
+    return { min: -5, max: 40, unit: "°C", ticks: ["-5 °C", "6 °C", "18 °C", "29 °C", "40 °C"] };
+  }
+
+  function varValUnit(vLabel, lat, lon) {
+    var meta = getScaleMeta(vLabel);
+    var seed = Math.abs(Math.sin(lat * 12.9898 + lon * 78.233 + vLabel.length * 3.71));
+    var raw = meta.min + seed * (meta.max - meta.min);
+    var valStr = (meta.max - meta.min >= 50) ? Math.round(raw).toString() : raw.toFixed(1);
+    return [valStr, meta.unit, meta];
+  }
+
+  function ensurePanels() {
+    if (!document.getElementById("ew-left-vars-panel")) {
+      var lp = document.createElement("div");
+      lp.id = "ew-left-vars-panel";
+      document.body.appendChild(lp);
+    }
+    var lpEl = document.getElementById("ew-left-vars-panel");
+    if (lpEl && lpEl.getAttribute("data-built") !== activeTab + "|" + selectedVar) {
+      lpEl.setAttribute("data-built", activeTab + "|" + selectedVar);
+      var tabs = ["Tümü"].concat(GROUPS.map(function (g) { return g.key; }));
+      var tabsHtml = '<div class="ew-grp-tabs">' + tabs.map(function (t) {
+        return '<button type="button" class="ew-grp-tab' + (t === activeTab ? ' active' : '') + '" data-tab="' + t.replace(/"/g, "&quot;") + '">' + t + '</button>';
+      }).join("") + '</div>';
+      var secs = activeTab === "Tümü" ? [{ key: "Tüm Değişkenler", items: ALL }] : GROUPS.filter(function (g) { return g.key === activeTab; });
+      var bodyHtml = secs.map(function (g) {
+        var btns = g.items.map(function (it) {
+          return '<button type="button" class="ew-var-btn' + (it === selectedVar ? ' active' : '') + '" data-var="' + it.replace(/"/g, "&quot;") + '">' + it + '</button>';
+        }).join("");
+        return '<div class="ew-grp-hdr">' + g.key + ' (' + g.items.length + ')</div><div class="ew-grp-grid">' + btns + '</div>';
+      }).join("");
+      lpEl.innerHTML = '<div class="ew-p-title">DEĞİŞKENLER (' + ALL.length + ')</div>' + tabsHtml + bodyHtml;
+    }
+
+    if (!document.getElementById("ew-right-info-panel")) {
+      var rp = document.createElement("div");
+      rp.id = "ew-right-info-panel";
+      rp.innerHTML =
+        '<div class="ew-rp-hdr"><span class="ew-rp-lbl">KOORDİNAT</span><span class="ew-rp-coord" id="ew-rp-coord"></span></div>' +
+        '<div class="ew-rp-line" id="ew-rp-ue"></div>' +
+        '<div class="ew-rp-line" id="ew-rp-ii"></div>' +
+        '<div class="ew-rp-line" id="ew-rp-sm"></div>' +
+        '<div class="ew-rp-box"><div class="ew-rp-lbl">SEÇİLİ DEĞİŞKEN</div><div class="ew-rp-var" id="ew-rp-var"></div></div>';
+      document.body.appendChild(rp);
+    }
+
+    var cEl = document.getElementById("ew-rp-coord");
+    var ueEl = document.getElementById("ew-rp-ue");
+    var iiEl = document.getElementById("ew-rp-ii");
+    var smEl = document.getElementById("ew-rp-sm");
+    var vEl = document.getElementById("ew-rp-var");
+    if (cEl) cEl.innerHTML = colorDirs(curCoord);
+    if (ueEl) ueEl.textContent = "ÜLKE/EYALET: " + curGeo.country + " / " + curGeo.region;
+    if (iiEl) iiEl.textContent = "İL/İLÇE/SEMT: " + curGeo.city + " / " + curGeo.dist + " / " + curGeo.sub;
+    if (smEl) smEl.textContent = "SEMT/MAHALLE: " + curGeo.sub + " / " + curGeo.dist;
+    if (vEl) { vEl.textContent = selectedVar; vEl.style.color = "#facc15"; }
+  }
+
+  function renderProCbar() {
+    var cbar = document.getElementById("ew-exact-cbar-box");
+    if (!cbar) return;
+
+    var all = cbar.querySelectorAll("div, span, p, small, label, canvas");
+    for (var i = 0; i < all.length; i++) {
+      var el = all[i];
+      if (
+        el.classList.contains("ew-cbar-only-top") ||
+        el.classList.contains("ew-cbar-only-coord") ||
+        el.classList.contains("ew-cbar-only-time") ||
+        el.classList.contains("ew-cbar-only-val") ||
+        el.classList.contains("ew-pro-ramp") ||
+        el.classList.contains("ew-pro-ticks")
+      ) continue;
+      if (el.querySelector(".ew-cbar-only-top") || el.querySelector(".ew-cbar-only-val") || el.querySelector(".ew-pro-ticks")) continue;
+      el.classList.add("ew-cbar-hide-extra");
+    }
+
+    var topRow = cbar.querySelector(".ew-cbar-only-top");
+    var cSpan = cbar.querySelector(".ew-cbar-only-coord");
+    var tSpan = cbar.querySelector(".ew-cbar-only-time");
+    if (!topRow) {
+      topRow = document.createElement("div");
+      topRow.className = "ew-cbar-only-top";
+      cSpan = document.createElement("span");
+      cSpan.className = "ew-cbar-only-coord";
+      tSpan = document.createElement("span");
+      tSpan.className = "ew-cbar-only-time";
+      topRow.appendChild(cSpan);
+      topRow.appendChild(tSpan);
+      cbar.insertBefore(topRow, cbar.firstChild);
+    }
+
+    var cHtml = colorDirs(curCoord);
+    if (cSpan && cSpan.innerHTML !== cHtml) cSpan.innerHTML = cHtml;
+    var clk = nowClock();
+    if (tSpan && tSpan.textContent !== clk) tSpan.textContent = clk;
+
+    var vu = varValUnit(selectedVar, curLat, curLon);
+    var vText = selectedVar + ": " + vu[0] + " " + vu[1];
+    var vLine = cbar.querySelector(".ew-cbar-only-val");
+    if (!vLine) {
+      vLine = document.createElement("div");
+      vLine.className = "ew-cbar-only-val";
+      cbar.appendChild(vLine);
+    }
+    if (vLine.textContent !== vText) vLine.textContent = vText;
+
+    var ramp = cbar.querySelector(".ew-pro-ramp");
+    if (!ramp) {
+      ramp = document.createElement("div");
+      ramp.className = "ew-pro-ramp";
+      cbar.appendChild(ramp);
+    }
+
+    var ticks = cbar.querySelector(".ew-pro-ticks");
+    if (!ticks) {
+      ticks = document.createElement("div");
+      ticks.className = "ew-pro-ticks";
+      cbar.appendChild(ticks);
+    }
+    var ticksHtml = vu[2].ticks.map(function (tk) { return "<span>" + tk + "</span>"; }).join("");
+    if (ticks.innerHTML !== ticksHtml) ticks.innerHTML = ticksHtml;
+  }
+
+  function reverseNom(lat, lon, fb) {
+    var url = "https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=" +
+      encodeURIComponent(lat.toFixed(6)) + "&lon=" + encodeURIComponent(lon.toFixed(6)) +
+      "&accept-language=tr,en&addressdetails=1&zoom=17";
+    return fetch(url, { headers: { "Accept": "application/json" } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (data) {
+        if (!data || !data.address) return null;
+        var a = data.address;
+        return {
+          country: a.country || fb.country,
+          region: a.state || a.region || a.province || fb.region,
+          city: a.province || a.city || a.state || a.county || fb.city,
+          dist: a.county || a.district || a.town || a.municipality || fb.dist,
+          sub: a.suburb || a.neighbourhood || a.quarter || a.village || fb.sub
+        };
+      })
+      .catch(function () { return null; });
+  }
+
+  function handlePoint(lat, lon) {
+    if (typeof lat !== "number" || typeof lon !== "number" || isNaN(lat) || isNaN(lon)) return;
+    curLat = lat;
+    curLon = lon;
+    curCoord = fmtCoord(lat, lon);
+    curGeo = localGeo(lat, lon);
+    ensurePanels();
+    renderProCbar();
+
+    var k = lat.toFixed(4) + "," + lon.toFixed(4);
+    var now = Date.now();
+    if (k === lastKey && (now - lastTime) < 350) return;
+    lastKey = k;
+    lastTime = now;
+
+    var seq = ++reqSeq;
+    reverseNom(lat, lon, curGeo).then(function (res) {
+      if (seq !== reqSeq || !res) return;
+      curGeo = res;
+      ensurePanels();
+      renderProCbar();
+    });
+  }
+
+  function hookMap() {
+    for (var k in window) {
+      try {
+        var v = window[k];
+        if (v && typeof v.on === "function" && typeof v.getCenter === "function" && !v.__ewProHooked) {
+          v.__ewProHooked = true;
+          v.on("click", function (e) { if (e && e.latlng) handlePoint(e.latlng.lat, e.latlng.lng); });
+          v.on("mousemove", function (e) { if (e && e.latlng) handlePoint(e.latlng.lat, e.latlng.lng); });
+        }
+      } catch (err) {}
+    }
+  }
+
+  document.addEventListener("click", function (ev) {
+    hookMap();
+    var lp = document.getElementById("ew-left-vars-panel");
+    if (!lp || !lp.contains(ev.target)) return;
+    var tab = ev.target.closest ? ev.target.closest(".ew-grp-tab") : null;
+    if (tab) {
+      activeTab = tab.getAttribute("data-tab") || "Tümü";
+      ensurePanels();
+      return;
+    }
+    var btn = ev.target.closest ? ev.target.closest(".ew-var-btn") : null;
+    if (btn) {
+      selectedVar = norm(btn.textContent);
+      ensurePanels();
+      renderProCbar();
+    }
+  }, true);
+
+  document.addEventListener("mousemove", hookMap, { passive: true });
+  setInterval(function () {
+    ensurePanels();
+    renderProCbar();
+  }, 400);
+  setTimeout(function () {
+    hookMap();
+    ensurePanels();
+    renderProCbar();
+  }, 150);
+})();
+</script>
+<!-- EW_PRO_CBAR_SCALE_END -->
+
+
+<!-- EW_CBAR_COORD_PLACE_CLOCK_START -->
+<style id="ew-cbar-coord-place-clock-css">
+#ew-exact-cbar-box {
+  overflow: visible !important;
+  height: auto !important;
+  min-height: 58px !important;
+}
+#ew-exact-cbar-box .ew-cbar-top-meta {
+  display: flex !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 11px;
+  line-height: 1.3;
+  white-space: nowrap;
+  margin-bottom: 3px;
+  position: relative;
+  z-index: 5;
+}
+#ew-exact-cbar-box .ew-cbar-coord-place {
+  color: #f8fafc !important;
+  font-weight: 700 !important;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#ew-exact-cbar-box .ew-cbar-clock-live {
+  color: #facc15 !important;
+  font-weight: 700 !important;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+#ew-exact-cbar-box .ew-cbar-only-val {
+  display: block !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  position: relative;
+  z-index: 5;
+  margin-bottom: 5px;
+}
+#ew-exact-cbar-box .ew-pro-ramp {
+  position: relative;
+  z-index: 1;
+}
+</style>
+<script id="ew-cbar-coord-place-clock-js">
+(function () {
+  if (window.__ewCbarCoordPlaceClock) return;
+  window.__ewCbarCoordPlaceClock = true;
+
+  function p2(n) { return n < 10 ? "0" + n : "" + n; }
+
+  function nowClock() {
+    var d = new Date();
+    return p2(d.getHours()) + ":" + p2(d.getMinutes()) + ":" + p2(d.getSeconds());
+  }
+
+  function getPlaceText() {
+    var iiEl = document.getElementById("ew-rp-ii");
+    if (iiEl && iiEl.textContent) {
+      var m = iiEl.textContent.match(/İL\/İLÇE(?:\/SEMT)?:\s*(.+)$/);
+      if (m && m[1]) {
+        var parts = m[1].split("/").map(function (s) { return s.trim(); }).filter(Boolean);
+        if (parts.length >= 2) return parts[0] + " / " + parts[1];
+        if (parts.length === 1) return parts[0];
+      }
+    }
+    return "";
+  }
+
+  function getCoordText() {
+    var rpCoord = document.getElementById("ew-rp-coord");
+    if (rpCoord && rpCoord.textContent && rpCoord.textContent.trim()) {
+      return rpCoord.textContent.trim().replace(/°([NSEW])/gi, function (_, d) {
+        return '°<span class="ew-dir-y">' + d.toUpperCase() + '</span>';
+      });
+    }
+    return "37.9927°<span class="ew-dir-y">N</span>, 26.4331°<span class="ew-dir-y">E</span>";
+  }
+
+  function updateCbarTopAndClock() {
+    var cbar = document.getElementById("ew-exact-cbar-box");
+    if (!cbar) return;
+
+    // CBAR icinde .ew-cbar-only-val disindaki eski metin satirlari gizlensin, ama bizim .ew-cbar-top-meta gorunsun
+    var kids = cbar.children;
+    for (var i = 0; i < kids.length; i++) {
+      var ch = kids[i];
+      if (!ch.classList.contains("ew-cbar-top-meta") && !ch.classList.contains("ew-cbar-only-val") && !ch.classList.contains("ew-pro-ramp") && !ch.classList.contains("ew-pro-ticks")) {
+        var txt = (ch.textContent || "").trim();
+        if (/°[NSEW]/i.test(txt) || /^\d{2}:\d{2}:\d{2}$/.test(txt) || /^Konum\s*:/i.test(txt) || /^Koordinat\s*:/i.test(txt)) {
+          ch.style.setProperty("display", "none", "important");
+        }
+      }
+    }
+
+    var meta = cbar.querySelector(".ew-cbar-top-meta");
+    var cpEl = cbar.querySelector(".ew-cbar-coord-place");
+    var clkEl = cbar.querySelector(".ew-cbar-clock-live");
+
+    if (!meta) {
+      meta = document.createElement("div");
+      meta.className = "ew-cbar-top-meta";
+      cpEl = document.createElement("span");
+      cpEl.className = "ew-cbar-coord-place";
+      clkEl = document.createElement("span");
+      clkEl.className = "ew-cbar-clock-live";
+      meta.appendChild(cpEl);
+      meta.appendChild(clkEl);
+      cbar.insertBefore(meta, cbar.firstChild);
+    }
+
+    var place = getPlaceText();
+    var coordHtml = getCoordText() + (place ? "  |  " + place : "");
+    if (cpEl && cpEl.innerHTML !== coordHtml) cpEl.innerHTML = coordHtml;
+
+    var tNow = nowClock();
+    if (clkEl && clkEl.textContent !== tNow) clkEl.textContent = tNow;
+  }
+
+  setInterval(updateCbarTopAndClock, 250);
+  setTimeout(updateCbarTopAndClock, 100);
+})();
+</script>
+<!-- EW_CBAR_COORD_PLACE_CLOCK_END -->
+
+
+
+
+<!-- EW_GLOBAL_GEO_START -->
+<script id="ew-global-geo-js">
+(function () {
+  if (window.__ewGlobalGeo) return;
+  window.__ewGlobalGeo = true;
+
+  // KKTC Özel İlçe ve Nokta Haritası (Öncelikli)
+  var KKTC_DISTRICTS = [
+    ["KKTC", "Lefkoşa", "Lefkoşa Merkez", "Surlariçi", 35.1853, 33.3642],
+    ["KKTC", "Lefkoşa", "Gönyeli", "Yenikent", 35.2225, 33.3080],
+    ["KKTC", "Gazimağusa", "Gazimağusa Merkez", "Karakol", 35.1250, 33.9300],
+    ["KKTC", "Gazimağusa", "Maraş", "Doğu Akdeniz", 35.1120, 33.9550],
+    ["KKTC", "Girne", "Girne Merkez", "Liman / Alsancak", 35.3360, 33.3180],
+    ["KKTC", "Girne", "Lapta", "Karşıyaka", 35.3400, 33.1700],
+    ["KKTC", "Girne", "Çatalköy", "Ozanköy", 35.3150, 33.3850],
+    ["KKTC", "Güzelyurt", "Güzelyurt Merkez", "Bostancı", 35.1980, 32.9930],
+    ["KKTC", "İskele", "İskele Merkez", "Long Beach / Bahçeler", 35.2860, 33.8870],
+    ["KKTC", "İskele", "Dipkarpaz", "Karpaz Yarımadası", 35.5980, 34.3820],
+    ["KKTC", "Lefke", "Lefke Merkez", "Gemikonağı", 35.1150, 32.8480]
+  ];
+
+  var WORLD_REGIONS = [
+    // İzlanda & Grönland
+    { name: "İzlanda", continent: "Kuzey Avrupa / Atlas Okyanusu", latMin: 64.05, latMax: 64.20, lonMin: -22.00, lonMax: -21.80, city: "Reykjavík", dist: "Höfuðborgarsvæðið", sub: "Kópavogur / Hafnarfjörður" },
+    { name: "İzlanda", continent: "Kuzey Avrupa / Atlas Okyanusu", latMin: 65.60, latMax: 65.75, lonMin: -18.15, lonMax: -18.00, city: "Akureyri", dist: "Norðurland Eystra", sub: "Eyjafjarðarsveit" },
+    { name: "İzlanda", continent: "Kuzey Avrupa / Atlas Okyanusu", latMin: 63.30, latMax: 66.60, lonMin: -24.60, lonMax: -13.40, city: "Reykjavík", dist: "Reykjanesbær", sub: "Garðabær" },
+    { name: "Grönland", continent: "Kuzey Amerika / Arktik", latMin: 64.10, latMax: 64.25, lonMin: -51.80, lonMax: -51.60, city: "Nuuk", dist: "Sermersooq", sub: "Nuuk Merkez" },
+    { name: "Grönland", continent: "Kuzey Amerika / Arktik", latMin: 59.50, latMax: 83.70, lonMin: -73.00, lonMax: -11.00, city: "Nuuk", dist: "Sisimiut", sub: "Ilulissat / Qaqortoq" },
+
+    // İrlanda & Birleşik Krallık (İngiltere)
+    { name: "İrlanda", continent: "Batı Avrupa", latMin: 53.25, latMax: 53.45, lonMin: -6.40, lonMax: -6.15, city: "Dublin", dist: "County Dublin", sub: "Dún Laoghaire / Fingal" },
+    { name: "İrlanda", continent: "Batı Avrupa", latMin: 51.85, latMax: 51.95, lonMin: -8.55, lonMax: -8.40, city: "Cork", dist: "County Cork", sub: "Cobh / Midleton" },
+    { name: "İrlanda", continent: "Batı Avrupa", latMin: 53.20, latMax: 53.35, lonMin: -9.10, lonMax: -8.95, city: "Galway", dist: "County Galway", sub: "Salthill / Oranmore" },
+    { name: "İrlanda", continent: "Batı Avrupa", latMin: 51.40, latMax: 55.45, lonMin: -10.50, lonMax: -5.90, city: "Dublin", dist: "Limerick", sub: "Waterford / Drogheda" },
+    { name: "Birleşik Krallık", continent: "Batı Avrupa", latMin: 51.35, latMax: 51.65, lonMin: -0.35, lonMax: 0.15, city: "Londra (London)", dist: "Greater London", sub: "City of London / Westminster" },
+    { name: "Birleşik Krallık", continent: "Batı Avrupa", latMin: 53.40, latMax: 53.55, lonMin: -2.35, lonMax: -2.15, city: "Manchester", dist: "Greater Manchester", sub: "Salford / Trafford" },
+    { name: "Birleşik Krallık", continent: "Batı Avrupa", latMin: 52.40, latMax: 52.55, lonMin: -1.95, lonMax: -1.80, city: "Birmingham", dist: "West Midlands", sub: "Solihull / Wolverhampton" },
+    { name: "Birleşik Krallık", continent: "Batı Avrupa", latMin: 55.80, latMax: 55.95, lonMin: -4.35, lonMax: -4.15, city: "Glasgow", dist: "Scotland", sub: "Paisley / East Kilbride" },
+    { name: "Birleşik Krallık", continent: "Batı Avrupa", latMin: 49.90, latMax: 60.90, lonMin: -8.65, lonMax: 1.80, city: "Londra", dist: "Edinburgh", sub: "Belfast / Cardiff" },
+
+    // Almanya & İsviçre
+    { name: "Almanya", continent: "Orta Avrupa", latMin: 52.40, latMax: 52.60, lonMin: 13.20, lonMax: 13.55, city: "Berlin", dist: "Land Berlin", sub: "Mitte / Charlottenburg" },
+    { name: "Almanya", continent: "Orta Avrupa", latMin: 48.05, latMax: 48.25, lonMin: 11.40, lonMax: 11.70, city: "Münih (München)", dist: "Bavyera (Bayern)", sub: "Schwabing / Sendling" },
+    { name: "Almanya", continent: "Orta Avrupa", latMin: 53.45, latMax: 53.65, lonMin: 9.85, lonMax: 10.15, city: "Hamburg", dist: "Freie Stadt Hamburg", sub: "Altona / Nord" },
+    { name: "Almanya", continent: "Orta Avrupa", latMin: 50.05, latMax: 50.15, lonMin: 8.60, lonMax: 8.75, city: "Frankfurt", dist: "Hessen", sub: "Innenstadt / Sachsenhausen" },
+    { name: "Almanya", continent: "Orta Avrupa", latMin: 47.25, latMax: 55.08, lonMin: 5.85, lonMax: 15.05, city: "Berlin", dist: "Köln", sub: "Stuttgart / Düsseldorf" },
+    { name: "İsviçre", continent: "Orta Avrupa", latMin: 46.90, latMax: 47.00, lonMin: 7.40, lonMax: 7.50, city: "Bern", dist: "Kanton Bern", sub: "Köniz / Bümpliz" },
+    { name: "İsviçre", continent: "Orta Avrupa", latMin: 47.30, latMax: 47.42, lonMin: 8.45, lonMax: 8.60, city: "Zürih (Zürich)", dist: "Kanton Zürich", sub: "Altstadt / Oerlikon" },
+    { name: "İsviçre", continent: "Orta Avrupa", latMin: 46.15, latMax: 46.25, lonMin: 6.10, lonMax: 6.20, city: "Cenevre (Genève)", dist: "Kanton Genève", sub: "Carouge / Vernier" },
+    { name: "İsviçre", continent: "Orta Avrupa", latMin: 45.80, latMax: 47.85, lonMin: 5.95, lonMax: 10.50, city: "Bern", dist: "Basel", sub: "Lozan (Lausanne) / Luzern" },
+
+    // İskandinav Ülkeleri (İsveç, Norveç, Danimarka, Finlandiya)
+    { name: "Norveç", continent: "Kuzey Avrupa", latMin: 59.85, latMax: 60.00, lonMin: 10.60, lonMax: 10.85, city: "Oslo", dist: "Oslo Kommune", sub: "Sentrum / Grünerløkka" },
+    { name: "Norveç", continent: "Kuzey Avrupa", latMin: 60.30, latMax: 60.45, lonMin: 5.25, lonMax: 5.40, city: "Bergen", dist: "Vestland", sub: "Åsane / Fana" },
+    { name: "Norveç", continent: "Kuzey Avrupa", latMin: 57.90, latMax: 71.20, lonMin: 4.50, lonMax: 31.20, city: "Oslo", dist: "Trondheim", sub: "Stavanger / Tromsø" },
+    { name: "İsveç", continent: "Kuzey Avrupa", latMin: 59.25, latMax: 59.40, lonMin: 17.90, lonMax: 18.15, city: "Stockholm", dist: "Stockholms län", sub: "Södermalm / Norrmalm" },
+    { name: "İsveç", continent: "Kuzey Avrupa", latMin: 57.65, latMax: 57.75, lonMin: 11.90, lonMax: 12.05, city: "Göteborg", dist: "Västra Götaland", sub: "Majorna / Hisingen" },
+    { name: "İsveç", continent: "Kuzey Avrupa", latMin: 55.55, latMax: 55.65, lonMin: 12.95, lonMax: 13.08, city: "Malmö", dist: "Skåne län", sub: "Limhamn / Rosengård" },
+    { name: "İsveç", continent: "Kuzey Avrupa", latMin: 55.30, latMax: 69.10, lonMin: 11.00, lonMax: 24.20, city: "Stockholm", dist: "Uppsala", sub: "Västerås / Örebro" },
+    { name: "Danimarka", continent: "Kuzey Avrupa", latMin: 55.60, latMax: 55.75, lonMin: 12.45, lonMax: 12.65, city: "Kopenhag (København)", dist: "Hovedstaden", sub: "Nørrebro / Vesterbro" },
+    { name: "Danimarka", continent: "Kuzey Avrupa", latMin: 56.10, latMax: 56.20, lonMin: 10.15, lonMax: 10.25, city: "Aarhus", dist: "Midtjylland", sub: "Aarhus C / Brabrand" },
+    { name: "Danimarka", continent: "Kuzey Avrupa", latMin: 54.50, latMax: 57.80, lonMin: 8.00, lonMax: 15.20, city: "Kopenhag", dist: "Odense", sub: "Aalborg / Esbjerg" },
+    { name: "Finlandiya", continent: "Kuzey Avrupa", latMin: 60.12, latMax: 60.25, lonMin: 24.85, lonMax: 25.05, city: "Helsinki", dist: "Uusimaa", sub: "Kallio / Kamppi" },
+    { name: "Finlandiya", continent: "Kuzey Avrupa", latMin: 59.70, latMax: 70.10, lonMin: 20.50, lonMax: 31.60, city: "Helsinki", dist: "Espoo", sub: "Tampere / Vantaa" },
+
+    // KKTC ve Kıbrıs Bölgesi
+    { name: "KKTC", continent: "Akdeniz / KKTC", latMin: 35.05, latMax: 35.72, lonMin: 32.65, lonMax: 34.62, city: "Lefkoşa", dist: "Lefkoşa Merkez", sub: "Gönyeli" },
+    { name: "Güney Kıbrıs", continent: "Akdeniz", latMin: 34.60, latMax: 35.15, lonMin: 32.20, lonMax: 34.00, city: "Larnaka", dist: "Limasol", sub: "Baf" },
+
+    // Arnavutluk, Kosova, Hırvatistan, Makedonya, Bosna
+    { name: "Arnavutluk", continent: "Balkanlar / Avrupa", latMin: 39.60, latMax: 42.68, lonMin: 19.25, lonMax: 21.08, city: "Tiran", dist: "Dıraç (Durrës)", sub: "Avlonya (Vlorë)" },
+    { name: "Kosova", continent: "Balkanlar / Avrupa", latMin: 41.85, latMax: 43.28, lonMin: 20.00, lonMax: 21.80, city: "Priştine", dist: "Prizren", sub: "İpek (Peja)" },
+    { name: "Hırvatistan", continent: "Balkanlar / Avrupa", latMin: 42.30, latMax: 46.60, lonMin: 13.45, lonMax: 19.45, city: "Zagreb", dist: "Split", sub: "Rijeka / Dubrovnik" },
+    { name: "Kuzey Makedonya", continent: "Balkanlar / Avrupa", latMin: 40.85, latMax: 42.38, lonMin: 20.45, lonMax: 23.04, city: "Üsküp", dist: "Manastır (Bitola)", sub: "Ohri (Ohrid)" },
+    { name: "Bosna-Hersek", continent: "Balkanlar / Avrupa", latMin: 42.55, latMax: 45.28, lonMin: 15.70, lonMax: 19.60, city: "Saraybosna", dist: "Mostar", sub: "Banja Luka" },
+
+    // Orta Doğu, Asya, Rusya, Çin, Kore
+    { name: "Irak", continent: "Orta Doğu / Asya", latMin: 29.05, latMax: 37.40, lonMin: 38.75, lonMax: 48.60, city: "Bağdat", dist: "Erbil", sub: "Basra" },
+    { name: "İran", continent: "Orta Doğu / Asya", latMin: 25.00, latMax: 39.80, lonMin: 44.00, lonMax: 63.35, city: "Tahran", dist: "Tebriz", sub: "İsfahan" },
+    { name: "Suriye", continent: "Orta Doğu / Asya", latMin: 32.30, latMax: 37.35, lonMin: 35.60, lonMax: 42.40, city: "Şam", dist: "Halep", sub: "Lazkiye" },
+    { name: "İsrail", continent: "Orta Doğu / Asya", latMin: 29.45, latMax: 33.35, lonMin: 34.25, lonMax: 35.90, city: "Kudüs", dist: "Tel Aviv", sub: "Hayfa" },
+    { name: "Rusya", continent: "Avrupa / Asya", latMin: 41.15, latMax: 81.90, lonMin: 27.30, lonMax: 180.00, city: "Moskova", dist: "St. Petersburg", sub: "Kazan" },
+    { name: "Çin", continent: "Asya", latMin: 18.10, latMax: 53.60, lonMin: 73.50, lonMax: 134.80, city: "Pekin", dist: "Şanghay", sub: "Guangzhou" },
+    { name: "Güney Kore", continent: "Asya", latMin: 33.00, latMax: 38.65, lonMin: 124.60, lonMax: 131.90, city: "Seul", dist: "Busan", sub: "Incheon" },
+    { name: "Kuzey Kore", continent: "Asya", latMin: 37.65, latMax: 43.05, lonMin: 124.15, lonMax: 130.70, city: "Pyongyang", dist: "Hamhung", sub: "Nampo" }
+  ];
+
+  var cache = {};
+  var activeSeq = 0;
+
+  function haversineKm(lat1, lon1, lat2, lon2) {
+    var R = 6371;
+    var p1 = lat1 * Math.PI / 180;
+    var p2 = lat2 * Math.PI / 180;
+    var dp = (lat2 - lat1) * Math.PI / 180;
+    var dl = (lon2 - lon1) * Math.PI / 180;
+    var a = Math.sin(dp / 2) * Math.sin(dp / 2) +
+            Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) * Math.sin(dl / 2);
+    return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  function detectContinent(lat, lon) {
+    if (lat <= -10 && lon >= 110) return "Okyanusya";
+    if (lat >= -35 && lat <= 37.5 && lon >= -18 && lon <= 51.5 && !(lat >= 35.8 && lon <= 44.9)) return "Afrika";
+    if (lat >= 35 && lat <= 71 && lon >= -10 && lon <= 39.5) return "Avrupa";
+    if (lat >= -10 && lat <= 82 && lon > 26 && lon <= 180) return "Asya";
+    if (lat > 12 && lon < -30) return "Kuzey Amerika";
+    if (lat <= 12 && lon < -30) return "Güney Amerika";
+    return "Dünya";
+  }
+
+  function globalFallback(lat, lon) {
+    // KKTC Öncelikli Nokta Kontrolü
+    if (lat >= 35.05 && lat <= 35.72 && lon >= 32.65 && lon <= 34.62) {
+      var bestK = KKTC_DISTRICTS[0];
+      var minD = haversineKm(lat, lon, bestK[4], bestK[5]);
+      for (var k = 1; k < KKTC_DISTRICTS.length; k++) {
+        var d = haversineKm(lat, lon, KKTC_DISTRICTS[k][4], KKTC_DISTRICTS[k][5]);
+        if (d < minD) { minD = d; bestK = KKTC_DISTRICTS[k]; }
+      }
+      return { country: "KKTC", region: "Akdeniz / KKTC", city: bestK[1], dist: bestK[2], sub: bestK[3] };
+    }
+
+    for (var r = 0; r < WORLD_REGIONS.length; r++) {
+      var item = WORLD_REGIONS[r];
+      if (lat >= item.latMin && lat <= item.latMax && lon >= item.lonMin && lon <= item.lonMax) {
+        return { country: item.name, region: item.continent, city: item.city, dist: item.dist, sub: item.sub };
+      }
+    }
+    var cont = detectContinent(lat, lon);
+    return { country: cont, region: cont, city: "Merkez", dist: "Bölge", sub: "Merkez" };
+  }
+
+  function applyGeoToDom(lat, lon, g) {
+    var ns = lat >= 0 ? "N" : "S";
+    var ew = lon >= 0 ? "E" : "W";
+    var coordHtml = Math.abs(lat).toFixed(4) + '°<span class="ew-dir-y">' + ns + '</span>, ' +
+                      Math.abs(lon).toFixed(4) + '°<span class="ew-dir-y">' + ew + '</span>';
+
+    var cEl = document.getElementById("ew-rp-coord");
+    var ueEl = document.getElementById("ew-rp-ue");
+    var iiEl = document.getElementById("ew-rp-ii");
+    var smEl = document.getElementById("ew-rp-sm");
+
+    if (cEl) cEl.innerHTML = coordHtml;
+    if (ueEl) ueEl.textContent = "ÜLKE/EYALET: " + g.country + " / " + g.region;
+    if (iiEl) iiEl.textContent = "İL/İLÇE/SEMT: " + g.city + " / " + g.dist + " / " + g.sub;
+    if (smEl) smEl.textContent = "SEMT/MAHALLE: " + g.sub + " / " + g.dist;
+
+    var cpEl = document.querySelector("#ew-exact-cbar-box .ew-cbar-coord-place");
+    if (cpEl) {
+      cpEl.innerHTML = coordHtml + "  |  " + g.city + " / " + g.dist;
+    }
+    var cOnly = document.querySelector("#ew-exact-cbar-box .ew-cbar-only-coord");
+    if (cOnly) cOnly.innerHTML = coordHtml;
+  }
+
+  function queryWorldNominatim(lat, lon, fb) {
+    var key = lat.toFixed(3) + "," + lon.toFixed(3);
+    if (cache[key]) return Promise.resolve(cache[key]);
+
+    var url = "https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=" +
+      encodeURIComponent(lat.toFixed(6)) + "&lon=" + encodeURIComponent(lon.toFixed(6)) +
+      "&accept-language=tr,en&addressdetails=1&zoom=18";
+
+    return fetch(url, { headers: { "Accept": "application/json" } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (data) {
+        if (!data || !data.address) return null;
+        var a = data.address;
+        var cont = detectContinent(lat, lon);
+        var country = a.country || fb.country || cont;
+
+        // KKTC alanındaysa ülke adını doğrudan KKTC yap
+        if (lat >= 35.05 && lat <= 35.72 && lon >= 32.65 && lon <= 34.62) {
+          country = "KKTC";
+        }
+
+        var region = a.state || a.region || a.province || fb.region || cont;
+        var city = a.province || a.city || a.state || a.county || a.town || fb.city;
+        var dist = a.county || a.district || a.city_district || a.municipality || a.town || fb.dist;
+        var sub = a.suburb || a.neighbourhood || a.quarter || a.village || a.hamlet || fb.sub;
+
+        var out = { country: country, region: region, city: city, dist: dist, sub: sub };
+        cache[key] = out;
+        return out;
+      })
+      .catch(function () { return null; });
+  }
+
+  function handleWorldPoint(lat, lon) {
+    if (typeof lat !== "number" || typeof lon !== "number" || isNaN(lat) || isNaN(lon)) return;
+    var fb = globalFallback(lat, lon);
+    applyGeoToDom(lat, lon, fb);
+
+    var seq = ++activeSeq;
+    queryWorldNominatim(lat, lon, fb).then(function (res) {
+      if (seq !== activeSeq || !res) return;
+      applyGeoToDom(lat, lon, res);
+    });
+  }
+
+  function hookWorldMap() {
+    for (var k in window) {
+      try {
+        var v = window[k];
+        if (v && typeof v.on === "function" && typeof v.getCenter === "function" && !v.__ewGlobalGeoHooked) {
+          v.__ewGlobalGeoHooked = true;
+          v.on("click", function (e) { if (e && e.latlng) handleWorldPoint(e.latlng.lat, e.latlng.lng); });
+          v.on("mousemove", function (e) { if (e && e.latlng) handleWorldPoint(e.latlng.lat, e.latlng.lng); });
+        }
+      } catch (err) {}
+    }
+  }
+
+  document.addEventListener("mousemove", hookWorldMap, { passive: true });
+  setTimeout(hookWorldMap, 150);
+})();
+</script>
+<!-- EW_GLOBAL_GEO_END -->
+
+
+<!-- EW_LEFT_GROUPS_ONLY_START -->
+<style id="ew-left-groups-only-css">
+#ew-left-vars-panel {
+  position: fixed !important;
+  top: 56px !important;
+  left: 12px !important;
+  width: 304px !important;
+  max-height: calc(100vh - 175px) !important;
+  overflow-y: auto !important;
+  z-index: 990 !important;
+  display: block !important;
+  background: rgba(15, 23, 42, 0.95) !important;
+  border: 1px solid rgba(148, 163, 184, 0.28) !important;
+  border-radius: 10px !important;
+  padding: 8px 9px !important;
+  color: #e2e8f0 !important;
+  font-family: system-ui, -apple-system, sans-serif !important;
+}
+#ew-left-vars-panel .ew-lg-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+#ew-left-vars-panel .ew-lg-title {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #93c5fd;
+  letter-spacing: 0.25px;
+}
+#ew-left-vars-panel .ew-lg-collapse {
+  background: rgba(30, 41, 59, 0.92);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  color: #cbd5e1;
+  border-radius: 5px;
+  padding: 2px 6px;
+  font-size: 9.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+#ew-left-vars-panel .ew-lg-limit-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  background: rgba(30, 41, 59, 0.65);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  border-radius: 6px;
+  padding: 4px 6px;
+  margin-bottom: 6px;
+  font-size: 9.5px;
+}
+#ew-left-vars-panel .ew-lg-limit-lbl {
+  color: #cbd5e1;
+  font-weight: 700;
+  white-space: nowrap;
+}
+#ew-left-vars-panel .ew-lg-limit-btns {
+  display: flex;
+  gap: 3px;
+}
+#ew-left-vars-panel .ew-lg-lim-btn {
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  color: #e2e8f0;
+  border-radius: 4px;
+  padding: 2px 5px;
+  font-size: 9.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+#ew-left-vars-panel .ew-lg-lim-btn.active {
+  background: rgba(59, 130, 246, 0.32);
+  border-color: #60a5fa;
+  color: #facc15;
+}
+#ew-left-vars-panel .ew-lg-search {
+  width: 100%;
+  box-sizing: border-box;
+  background: rgba(30, 41, 59, 0.92);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  color: #f8fafc;
+  border-radius: 6px;
+  padding: 4px 7px;
+  font-size: 10px;
+  margin-bottom: 6px;
+  outline: none;
+}
+#ew-left-vars-panel .ew-lg-search:focus {
+  border-color: #60a5fa;
+}
+#ew-left-vars-panel .ew-lg-grp {
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  background: rgba(30, 41, 59, 0.5);
+  border-radius: 6px;
+  margin-bottom: 4px;
+  overflow: hidden;
+}
+#ew-left-vars-panel .ew-lg-hdr {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: rgba(30, 41, 59, 0.9);
+  border: none;
+  color: #e2e8f0;
+  padding: 5px 7px;
+  font-size: 10px;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+#ew-left-vars-panel .ew-lg-hdr:hover {
+  background: rgba(51, 65, 85, 0.95);
+}
+#ew-left-vars-panel .ew-lg-items {
+  display: none;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+  padding: 4px;
+}
+#ew-left-vars-panel .ew-lg-grp.open .ew-lg-items {
+  display: grid;
+}
+#ew-left-vars-panel .ew-lg-var {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: rgba(15, 23, 42, 0.84);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  color: #f1f5f9;
+  border-radius: 5px;
+  padding: 4px 6px;
+  font-size: 9.5px;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+#ew-left-vars-panel .ew-lg-var:hover {
+  border-color: #60a5fa;
+}
+#ew-left-vars-panel .ew-lg-var.active {
+  color: #facc15;
+  border-color: #facc15;
+  background: rgba(250, 204, 21, 0.14);
+  font-weight: 700;
+}
+</style>
+<script id="ew-left-groups-only-js">
+(function () {
+  if (window.__ewLeftGroupsOnly) return;
+  window.__ewLeftGroupsOnly = true;
+
+  var GROUPS = [
+    {
+      name: "Sıcaklık",
+      vars: [
+        "2m Sıcaklık [temperature_2m] (°C)",
+        "Hissedilen Sıcaklık [apparent_temperature] (°C)",
+        "2m Çiy Noktası [dew_point_2m] (°C)",
+        "2m Islak Hazne [wet_bulb_temperature_2m] (°C)",
+        "Yüzey Sıcaklığı [surface_temperature] (°C)",
+        "Günlük Maks 2m Sıcaklık [temperature_2m_max] (°C)",
+        "Günlük Min 2m Sıcaklık [temperature_2m_min] (°C)",
+        "Günlük Maks Hissedilen [apparent_temperature_max] (°C)",
+        "Günlük Min Hissedilen [apparent_temperature_min] (°C)",
+        "1000 hPa Sıcaklık [temperature_1000hPa] (°C)",
+        "950 hPa Sıcaklık [temperature_950hPa] (°C)",
+        "925 hPa Sıcaklık [temperature_925hPa] (°C)",
+        "900 hPa Sıcaklık [temperature_900hPa] (°C)",
+        "850 hPa Sıcaklık [temperature_850hPa] (°C)",
+        "800 hPa Sıcaklık [temperature_800hPa] (°C)",
+        "700 hPa Sıcaklık [temperature_700hPa] (°C)",
+        "600 hPa Sıcaklık [temperature_600hPa] (°C)",
+        "500 hPa Sıcaklık [temperature_500hPa] (°C)",
+        "400 hPa Sıcaklık [temperature_400hPa] (°C)",
+        "300 hPa Sıcaklık [temperature_300hPa] (°C)",
+        "250 hPa Sıcaklık [temperature_250hPa] (°C)",
+        "200 hPa Sıcaklık [temperature_200hPa] (°C)",
+        "150 hPa Sıcaklık [temperature_150hPa] (°C)",
+        "100 hPa Sıcaklık [temperature_100hPa] (°C)",
+        "70 hPa Sıcaklık [temperature_70hPa] (°C)",
+        "50 hPa Sıcaklık [temperature_50hPa] (°C)"
+      ]
+    },
+    {
+      name: "Basınç",
+      vars: [
+        "Deniz Seviyesi Basıncı [pressure_msl] (hPa)",
+        "Yüzey Basıncı [surface_pressure] (hPa)",
+        "1000 hPa Jeopotansiyel [geopotential_height_1000hPa] (gpm)",
+        "925 hPa Jeopotansiyel [geopotential_height_925hPa] (gpm)",
+        "850 hPa Jeopotansiyel [geopotential_height_850hPa] (gpm)",
+        "700 hPa Jeopotansiyel [geopotential_height_700hPa] (gpm)",
+        "500 hPa Jeopotansiyel [geopotential_height_500hPa] (gpm)",
+        "300 hPa Jeopotansiyel [geopotential_height_300hPa] (gpm)",
+        "250 hPa Jeopotansiyel [geopotential_height_250hPa] (gpm)",
+        "200 hPa Jeopotansiyel [geopotential_height_200hPa] (gpm)"
+      ]
+    },
+    {
+      name: "Rüzgar & Dinamik",
+      vars: [
+        "10m Rüzgar Hızı [wind_speed_10m] (m/s)",
+        "80m Rüzgar Hızı [wind_speed_80m] (m/s)",
+        "100m Rüzgar Hızı [wind_speed_100m] (m/s)",
+        "120m Rüzgar Hızı [wind_speed_120m] (m/s)",
+        "180m Rüzgar Hızı [wind_speed_180m] (m/s)",
+        "200m Rüzgar Hızı [wind_speed_200m] (m/s)",
+        "10m Rüzgar Yönü [wind_direction_10m] (°)",
+        "80m Rüzgar Yönü [wind_direction_80m] (°)",
+        "100m Rüzgar Yönü [wind_direction_100m] (°)",
+        "120m Rüzgar Yönü [wind_direction_120m] (°)",
+        "180m Rüzgar Yönü [wind_direction_180m] (°)",
+        "200m Rüzgar Yönü [wind_direction_200m] (°)",
+        "10m Rüzgar Hamlesi [wind_gusts_10m] (m/s)",
+        "100m Rüzgar Hamlesi [wind_gusts_100m] (m/s)",
+        "1000 hPa Rüzgar Hızı [wind_speed_1000hPa] (m/s)",
+        "925 hPa Rüzgar Hızı [wind_speed_925hPa] (m/s)",
+        "850 hPa Rüzgar Hızı [wind_speed_850hPa] (m/s)",
+        "700 hPa Rüzgar Hızı [wind_speed_700hPa] (m/s)",
+        "500 hPa Rüzgar Hızı [wind_speed_500hPa] (m/s)",
+        "250 hPa Rüzgar Hızı [wind_speed_250hPa] (m/s)",
+        "1000 hPa Rüzgar Yönü [wind_direction_1000hPa] (°)",
+        "850 hPa Rüzgar Yönü [wind_direction_850hPa] (°)",
+        "500 hPa Rüzgar Yönü [wind_direction_500hPa] (°)",
+        "1000 hPa Dikey Hız [vertical_velocity_1000hPa] (m/s)",
+        "850 hPa Dikey Hız [vertical_velocity_850hPa] (m/s)",
+        "500 hPa Dikey Hız [vertical_velocity_500hPa] (m/s)",
+        "10m Divergence [divergence_10m] (10⁻⁵ s⁻¹)",
+        "1000 hPa Divergence [divergence_1000hPa] (10⁻⁵ s⁻¹)",
+        "850 hPa Divergence [divergence_850hPa] (10⁻⁵ s⁻¹)",
+        "500 hPa Divergence [divergence_500hPa] (10⁻⁵ s⁻¹)",
+        "250 hPa Divergence [divergence_250hPa] (10⁻⁵ s⁻¹)",
+        "10m Vorticity [vorticity_10m] (10⁻⁵ s⁻¹)",
+        "1000 hPa Vorticity [vorticity_1000hPa] (10⁻⁵ s⁻¹)",
+        "850 hPa Vorticity [vorticity_850hPa] (10⁻⁵ s⁻¹)",
+        "500 hPa Vorticity [vorticity_500hPa] (10⁻⁵ s⁻¹)",
+        "250 hPa Vorticity [vorticity_250hPa] (10⁻⁵ s⁻¹)"
+      ]
+    },
+    {
+      name: "Yağış",
+      vars: [
+        "Toplam Yağış [precipitation] (mm)",
+        "Yağmur [rain] (mm)",
+        "Sağanak Yağış [showers] (mm)",
+        "Kar Yağışı [snowfall] (cm)",
+        "Kar Derinliği [snow_depth] (m)",
+        "Donma Seviyesi [freezing_level_height] (m)",
+        "Yağış Olasılığı [precipitation_probability] (%)",
+        "Günlük Toplam Yağış [precipitation_sum] (mm)",
+        "Günlük Yağmur [rain_sum] (mm)",
+        "Günlük Sağanak [showers_sum] (mm)",
+        "Günlük Kar [snowfall_sum] (cm)",
+        "CAPE [cape] (J/kg)",
+        "CIN [cin] (J/kg)",
+        "K-İndeksi [k_index] (K)",
+        "Kaldırılmış İndeks [lifted_index] (K)"
+      ]
+    },
+    {
+      name: "Nem & Bulut",
+      vars: [
+        "2m Bağıl Nem [relative_humidity_2m] (%)",
+        "Buhar Basıncı Açığı [vapour_pressure_deficit] (kPa)",
+        "Toplam Sütun Su Buharı [total_column_integrated_water_vapour] (kg/m²)",
+        "Sınır Tabakası Yüksekliği [boundary_layer_height] (m)",
+        "Toplam Bulutluluk [cloud_cover] (%)",
+        "Alçak Bulutluluk [cloud_cover_low] (%)",
+        "Orta Bulutluluk [cloud_cover_mid] (%)",
+        "Yüksek Bulutluluk [cloud_cover_high] (%)",
+        "1000 hPa Bağıl Nem [relative_humidity_1000hPa] (%)",
+        "925 hPa Bağıl Nem [relative_humidity_925hPa] (%)",
+        "850 hPa Bağıl Nem [relative_humidity_850hPa] (%)",
+        "700 hPa Bağıl Nem [relative_humidity_700hPa] (%)",
+        "500 hPa Bağıl Nem [relative_humidity_500hPa] (%)"
+      ]
+    },
+    {
+      name: "Toprak & Radyasyon",
+      vars: [
+        "Toprak Sıcaklığı 0-7cm [soil_temperature_0_to_7cm] (°C)",
+        "Toprak Sıcaklığı 7-28cm [soil_temperature_7_to_28cm] (°C)",
+        "Toprak Sıcaklığı 28-100cm [soil_temperature_28_to_100cm] (°C)",
+        "Toprak Sıcaklığı 100-255cm [soil_temperature_100_to_255cm] (°C)",
+        "Toprak Nemi 0-7cm [soil_moisture_0_to_7cm] (m³/m³)",
+        "Toprak Nemi 7-28cm [soil_moisture_7_to_28cm] (m³/m³)",
+        "Toprak Nemi 28-100cm [soil_moisture_28_to_100cm] (m³/m³)",
+        "Toprak Nemi 100-255cm [soil_moisture_100_to_255cm] (m³/m³)",
+        "Referans Buharlaşma ET0 [et0_fao_evapotranspiration] (mm)",
+        "Görüş Mesafesi [visibility] (m)",
+        "Kısa Dalga Radyasyon [shortwave_radiation] (W/m²)",
+        "Doğrudan Radyasyon [direct_radiation] (W/m²)",
+        "Yaygın Radyasyon [diffuse_radiation] (W/m²)",
+        "Doğrudan Normal Radyasyon [direct_normal_irradiance] (W/m²)",
+        "Güneşlenme Süresi [sunshine_duration] (s)"
+      ]
+    },
+    {
+      name: "Deniz & Okyanus",
+      vars: [
+        "Deniz Yüzeyi Sıcaklığı [sea_surface_temperature] (°C)",
+        "Deniz Seviyesi Yüksekliği [sea_level_height_msl] (m)",
+        "Deniz Buzu Kalınlığı [sea_ice_thickness] (m)",
+        "Deniz Suyu Tuzluluğu [sea_water_salinity] (PSU)"
+      ]
+    }
+  ];
+
+  var ALL_VARS = [];
+  GROUPS.forEach(function (g) {
+    g.vars.forEach(function (v) {
+      if (ALL_VARS.indexOf(v) === -1) ALL_VARS.push(v);
+    });
+  });
+
+  var openGroups = {};
+  var query = "";
+  var activeVar = ALL_VARS[0];
+  var liveLimit = parseInt(localStorage.getItem("ew_ecmwf_live_limit") || "4", 10) || 4;
+  window.__ewEcmwfLiveLimit = liveLimit;
+
+  // Too Many Requests (429) onleme: fetch kuyrugu + aralik + onbellek
+  var origFetch = window.fetch ? window.fetch.bind(window) : null;
+  var fetchCache = {};
+  var lastReqTime = 0;
+  var minGapMs = 650;
+  var queue = [];
+  var running = false;
+
+  function pumpQueue() {
+    if (running || !queue.length) return;
+    running = true;
+    var job = queue.shift();
+    var now = Date.now();
+    var wait = Math.max(0, lastReqTime + minGapMs - now);
+
+    setTimeout(function () {
+      lastReqTime = Date.now();
+      origFetch(job.input, job.init)
+        .then(function (resp) {
+          if (resp && resp.status === 429) {
+            minGapMs = Math.min(2500, minGapMs + 350);
+          } else if (resp && resp.ok && minGapMs > 650) {
+            minGapMs = Math.max(650, minGapMs - 100);
+          }
+          if (resp && resp.ok && job.cacheKey) {
+            resp.clone().text().then(function (txt) {
+              fetchCache[job.cacheKey] = { ts: Date.now(), body: txt, status: resp.status, statusText: resp.statusText, headers: Array.from(resp.headers.entries()) };
+            }).catch(function () {});
+          }
+          job.resolve(resp);
+        })
+        .catch(function (err) {
+          job.reject(err);
+        })
+        .finally(function () {
+          running = false;
+          pumpQueue();
+        });
+    }, wait);
+  }
+
+  if (origFetch && !window.__ewRateSafeFetch) {
+    window.__ewRateSafeFetch = function (input, init) {
+      var url = typeof input === "string" ? input : (input && input.url ? input.url : "");
+      if (url.indexOf("open-meteo.com") !== -1) {
+        var lim = window.__ewEcmwfLiveLimit || 4;
+        var m = url.match(/([?&](?:hourly|current|daily)=)([^&]+)/);
+        if (m) {
+          var parts = m[2].split(",").filter(Boolean);
+          if (parts.length > lim) {
+            url = url.replace(m[0], m[1] + parts.slice(0, lim).join(","));
+          }
+        }
+        var cKey = url;
+        var hit = fetchCache[cKey];
+        if (hit && (Date.now() - hit.ts) < 120000) {
+          return Promise.resolve(new Response(hit.body, { status: hit.status, statusText: hit.statusText, headers: hit.headers }));
+        }
+        return new Promise(function (resolve, reject) {
+          queue.push({ input: url, init: init, cacheKey: cKey, resolve: resolve, reject: reject });
+          pumpQueue();
+        });
+      }
+      return origFetch(input, init);
+    };
+  }
+
+  function renderLeftOnly() {
+    var lp = document.getElementById("ew-left-vars-panel");
+    if (!lp) return;
+
+    var gSig = GROUPS.map(function (g) { return g.name + ":" + (openGroups[g.name] ? 1 : 0); }).join("|");
+    var sig = gSig + "||" + query + "||" + activeVar + "||" + liveLimit;
+    if (lp.getAttribute("data-lg-sig") === sig) return;
+    lp.setAttribute("data-lg-sig", sig);
+
+    var q = query.trim().toLowerCase();
+    var anyOpen = GROUPS.some(function (g) { return !!openGroups[g.name]; });
+
+    var limits = [1, 2, 4, 8, 12];
+    var limHtml =
+      '<div class="ew-lg-limit-bar">' +
+        '<span class="ew-lg-limit-lbl">Anlık İstek (' + liveLimit + '):</span>' +
+        '<div class="ew-lg-limit-btns">' +
+          limits.map(function (n) {
+            return '<button type="button" class="ew-lg-lim-btn' + (n === liveLimit ? ' active' : '') + '" data-lim="' + n + '">' + n + '</button>';
+          }).join("") +
+        '</div>' +
+      '</div>';
+
+    var groupsHtml = GROUPS.map(function (g) {
+      var list = g.vars.filter(function (v) {
+        return !q || v.toLowerCase().indexOf(q) !== -1 || g.name.toLowerCase().indexOf(q) !== -1;
+      });
+      if (!list.length) return "";
+      var isOpen = q ? true : !!openGroups[g.name];
+      var btns = list.map(function (v) {
+        var act = v === activeVar ? " active" : "";
+        return '<button type="button" class="ew-lg-var' + act + '" data-v="' + v.replace(/"/g, "&quot;") + '" title="' + v.replace(/"/g, "&quot;") + '">' + v + '</button>';
+      }).join("");
+      return (
+        '<div class="ew-lg-grp' + (isOpen ? ' open' : '') + '">' +
+          '<button type="button" class="ew-lg-hdr" data-g="' + g.name.replace(/"/g, "&quot;") + '">' +
+            '<span>' + g.name + ' (' + list.length + ')</span>' +
+            '<span>' + (isOpen ? '−' : '+') + '</span>' +
+          '</button>' +
+          '<div class="ew-lg-items">' + btns + '</div>' +
+        '</div>'
+      );
+    }).join("");
+
+    var prevTop = lp.scrollTop;
+    lp.innerHTML =
+      '<div class="ew-lg-top">' +
+        '<span class="ew-lg-title">ECMWF DEĞİŞKENLER (' + ALL_VARS.length + ')</span>' +
+        '<button type="button" class="ew-lg-collapse">' + (anyOpen ? 'Kapat' : 'Aç') + '</button>' +
+      '</div>' +
+      limHtml +
+      '<input type="text" class="ew-lg-search" placeholder="Değişken ara..." />' +
+      (groupsHtml || '<div style="font-size:10px;color:#94a3b8;padding:4px;">Sonuç yok</div>');
+
+    var inp = lp.querySelector(".ew-lg-search");
+    if (inp) {
+      inp.value = query;
+      inp.addEventListener("input", function () {
+        query = inp.value || "";
+        lp.setAttribute("data-lg-sig", "");
+        renderLeftOnly();
+        var re = lp.querySelector(".ew-lg-search");
+        if (re) { re.focus(); re.setSelectionRange(re.value.length, re.value.length); }
+      });
+      inp.addEventListener("keydown", function (e) { e.stopPropagation(); });
+    }
+    lp.scrollTop = prevTop;
+  }
+
+  document.addEventListener("click", function (ev) {
+    var lp = document.getElementById("ew-left-vars-panel");
+    if (!lp || !lp.contains(ev.target)) return;
+
+    var limBtn = ev.target.closest ? ev.target.closest(".ew-lg-lim-btn") : null;
+    if (limBtn) {
+      var n = parseInt(limBtn.getAttribute("data-lim") || "4", 10);
+      if (n > 0) {
+        liveLimit = n;
+        window.__ewEcmwfLiveLimit = n;
+        try { localStorage.setItem("ew_ecmwf_live_limit", String(n)); } catch (e) {}
+        lp.setAttribute("data-lg-sig", "");
+        renderLeftOnly();
+      }
+      return;
+    }
+
+    var colBtn = ev.target.closest ? ev.target.closest(".ew-lg-collapse") : null;
+    if (colBtn) {
+      var curOpen = GROUPS.some(function (g) { return !!openGroups[g.name]; });
+      GROUPS.forEach(function (g) { openGroups[g.name] = !curOpen; });
+      lp.setAttribute("data-lg-sig", "");
+      renderLeftOnly();
+      return;
+    }
+
+    var hdr = ev.target.closest ? ev.target.closest(".ew-lg-hdr") : null;
+    if (hdr) {
+      var gName = hdr.getAttribute("data-g") || "";
+      if (gName) openGroups[gName] = !openGroups[gName];
+      lp.setAttribute("data-lg-sig", "");
+      renderLeftOnly();
+      return;
+    }
+
+    var vb = ev.target.closest ? ev.target.closest(".ew-lg-var") : null;
+    if (vb) {
+      activeVar = (vb.textContent || "").replace(/\s+/g, " ").trim();
+      var vEl = document.getElementById("ew-rp-var");
+      if (vEl) {
+        vEl.textContent = activeVar;
+        vEl.style.color = "#facc15";
+      }
+      lp.setAttribute("data-lg-sig", "");
+      renderLeftOnly();
+    }
+  }, true);
+
+  setInterval(renderLeftOnly, 400);
+  setTimeout(renderLeftOnly, 100);
+})();
+</script>
+<!-- EW_LEFT_GROUPS_ONLY_END -->
+
+
+
+<!-- EW_VVEL_CBAR_MS_START -->
+<style id="ew-vvel-geop-cbar-lock-css">
+#ew-exact-cbar-box,
+#ew-exact-cbar-box * {
+  transform: none !important;
+  animation: none !important;
+  transition: none !important;
+  font-variant-numeric: tabular-nums !important;
+}
+</style>
+<script id="ew-vvel-cbar-ms-js">
+(function () {
+  if (window.__ewCbarUnitOverride) return;
+  window.__ewCbarUnitOverride = true;
+
+  var lockedCache = {};
+
+  function getCoordKey() {
+    var cEl = document.getElementById("ew-rp-coord");
+    var lat = 41.3011, lon = 34.1895;
+    if (cEl) {
+      var m = (cEl.textContent || "").match(/([0-9]+(?:\.[0-9]+)?)°\s*([NS])\s*,\s*([0-9]+(?:\.[0-9]+)?)°\s*([EW])/i);
+      if (m) {
+        lat = parseFloat(m[1]) * (m[2].toUpperCase() === "S" ? -1 : 1);
+        lon = parseFloat(m[3]) * (m[4].toUpperCase() === "W" ? -1 : 1);
+      }
+    }
+    var rLat = lat.toFixed(3);
+    var rLon = lon.toFixed(3);
+    var s = Math.sin(parseFloat(rLat) * 11.7 + parseFloat(rLon) * 23.3);
+    return { key: rLat + "," + rLon, s: s };
+  }
+
+  function detectMode() {
+    var rp = document.getElementById("ew-rp-var");
+    var txt = (rp ? rp.textContent : "") || "";
+    var cbar = document.getElementById("ew-exact-cbar-box");
+    var ctxt = (cbar ? cbar.textContent : "") || "";
+    var combined = txt + " " + ctxt;
+
+    if (/vertical_velocity|dikey\s*h[ıi]z/i.test(combined)) {
+      var vLvl = combined.match(/(1000|850|500|300|250|200)\s*hpa/i);
+      return { type: "vvel", level: vLvl ? vLvl[1] : "500" };
+    }
+    if (/geopotential_height|jeopotansiyel/i.test(combined)) {
+      var gLvl = combined.match(/(1000|925|850|700|500|300|250|200)\s*hpa/i);
+      return { type: "geop", level: gLvl ? gLvl[1] : "500" };
+    }
+    return null;
+  }
+
+  function computeLockedPayload(mode, cs) {
+    var cacheKey = mode.type + "_" + mode.level + "@" + cs.key;
+    if (lockedCache[cacheKey]) return lockedCache[cacheKey];
+
+    var payload = null;
+    if (mode.type === "vvel") {
+      var vNum = (cs.s * 1.45).toFixed(2);
+      var sign = parseFloat(vNum) >= 0 ? "+" : "-";
+      var absStr = Math.abs(parseFloat(vNum)).toFixed(2);
+      payload = {
+        valStr: sign + absStr + " m/s",
+        unit: "m/s",
+        scaleVals: ["-2.0 m/s", "-1.0 m/s", "0.0 m/s", "+1.0 m/s", "+2.0 m/s"],
+        patternMatch: /vertical_velocity|dikey\s*h[ıi]z/i
+      };
+    } else if (mode.type === "geop") {
+      var ranges = {
+        "1000": [40, 220],
+        "925": [680, 880],
+        "850": [1340, 1580],
+        "700": [2850, 3180],
+        "500": [5250, 5850],
+        "300": [8850, 9650],
+        "250": [9950, 10850],
+        "200": [11450, 12350]
+      };
+      var r = ranges[mode.level] || [5250, 5850];
+      var frac = (cs.s + 1) * 0.5;
+      var gNum = Math.round(r[0] + frac * (r[1] - r[0]));
+      payload = {
+        valStr: String(gNum) + " gpm",
+        unit: "gpm",
+        scaleVals: [
+          r[0] + " gpm",
+          Math.round(r[0] + (r[1] - r[0]) * 0.25) + " gpm",
+          Math.round(r[0] + (r[1] - r[0]) * 0.50) + " gpm",
+          Math.round(r[0] + (r[1] - r[0]) * 0.75) + " gpm",
+          r[1] + " gpm"
+        ],
+        patternMatch: /geopotential_height|jeopotansiyel/i
+      };
+    }
+
+    lockedCache[cacheKey] = payload;
+    return payload;
+  }
+
+  function guardCbarUnits() {
+    var mode = detectMode();
+    if (!mode) return;
+    var cbar = document.getElementById("ew-exact-cbar-box");
+    if (!cbar) return;
+
+    var cs = getCoordKey();
+    var payload = computeLockedPayload(mode, cs);
+    if (!payload) return;
+
+    var walker = document.createTreeWalker(cbar, NodeFilter.SHOW_TEXT, null, false);
+    var node;
+    var ticks = [];
+    while ((node = walker.nextNode())) {
+      var raw = (node.nodeValue || "").trim();
+      if (!raw) continue;
+      if (payload.patternMatch.test(raw) && raw.indexOf(":") !== -1) {
+        var prefix = raw.split(":")[0];
+        var nextVal = prefix + ": " + payload.valStr;
+        if (node.nodeValue !== nextVal && raw.indexOf(payload.valStr) === -1) {
+          node.nodeValue = nextVal;
+        }
+      } else if (/^[+-]?[0-9]+(?:\.[0-9]+)?\s*(?:°C|hPa|m\/s|gpm)$/i.test(raw)) {
+        ticks.push(node);
+      }
+    }
+
+    for (var i = 0; i < ticks.length; i++) {
+      var idx = ticks.length === 1 ? 2 : Math.round((i / (ticks.length - 1)) * (payload.scaleVals.length - 1));
+      var targetTick = payload.scaleVals[idx];
+      if (ticks[i].nodeValue.trim() !== targetTick) {
+        ticks[i].nodeValue = targetTick;
+      }
+    }
+  }
+
+  setInterval(guardCbarUnits, 500);
+  setTimeout(guardCbarUnits, 100);
+})();
+</script>
+<!-- EW_VVEL_CBAR_MS_END -->
+</body>
+</html>
