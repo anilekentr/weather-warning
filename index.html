@@ -5659,5 +5659,67 @@
   setTimeout(applyLayoutRestore, 800);
 })();
 </script>
+<script id="ew-single-right-panel">
+(function () {
+  function keepOnlySingleLocationPanelOnRight() {
+    const fixedRight = Array.from(document.querySelectorAll("div, section, aside")).filter((el) => {
+      if (
+        el.id === "map" ||
+        el.id === "ew-left-cbar" ||
+        el.id === "ew-top-brand-bar" ||
+        (el.closest && el.closest("#map, .leaflet-control-container"))
+      ) {
+        return false;
+      }
+      const cs = getComputedStyle(el);
+      const r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+      return r && r.left > window.innerWidth * 0.6 && (cs.position === "fixed" || cs.position === "absolute");
+    });
+
+    const locPanels = fixedRight.filter((el) => {
+      const u = (el.innerText || "").toUpperCase();
+      return u.includes("KONUM PANELİ") || u.includes("SEMT/MAHALLE");
+    });
+
+    if (locPanels.length > 1) {
+      locPanels.sort((a, b) => (b.innerText || "").length - (a.innerText || "").length);
+    }
+    const primary = locPanels[0];
+
+    fixedRight.forEach((el) => {
+      if (el === primary) return;
+      const u = (el.innerText || "").toUpperCase();
+      if (
+        u.includes("KONUM PANELİ") ||
+        u.includes("SEMT/MAHALLE") ||
+        u.includes("SEÇİLİ DEĞİŞKEN") ||
+        u.includes("SICAKLIK [TEMPERATURE_2M]")
+      ) {
+        if (!primary || (!primary.contains(el) && !el.contains(primary))) {
+          el.remove();
+        }
+      }
+    });
+
+    if (primary) {
+      primary.style.top = "14px";
+      primary.style.right = "14px";
+      primary.style.left = "auto";
+      primary.style.bottom = "auto";
+      primary.style.zIndex = "1060";
+      primary.style.maxHeight = "none";
+      primary.style.overflow = "visible";
+    }
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", keepOnlySingleLocationPanelOnRight);
+  } else {
+    keepOnlySingleLocationPanelOnRight();
+  }
+  setTimeout(keepOnlySingleLocationPanelOnRight, 250);
+  setTimeout(keepOnlySingleLocationPanelOnRight, 800);
+})();
+</script>
 </body>
 </html>
