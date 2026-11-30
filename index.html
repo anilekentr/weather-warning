@@ -7024,11 +7024,51 @@
 
 
 
+
 <script id="ew-241b4d8-fix-spots">
 (function(){
   var lastKey = "";
   var inflight = false;
   var latestLive = null;
+
+  var VAR_SPECS = [
+    { match: ["temperature 2m", "temperature_2m"], param: "temperature_2m", unit: "°C", min: -10, max: 40, grad: "linear-gradient(90deg, rgb(37,99,235) 0%, rgb(6,182,212) 25%, rgb(16,185,129) 50%, rgb(245,158,11) 75%, rgb(220,38,38) 100%)" },
+    { match: ["apparent temperature", "apparent_temperature"], param: "apparent_temperature", unit: "°C", min: -10, max: 40, grad: "linear-gradient(90deg, rgb(37,99,235) 0%, rgb(6,182,212) 25%, rgb(16,185,129) 50%, rgb(245,158,11) 75%, rgb(220,38,38) 100%)" },
+    { match: ["dew point", "dew_point_2m"], param: "dew_point_2m", unit: "°C", min: -10, max: 30, grad: "linear-gradient(90deg, rgb(37,99,235) 0%, rgb(6,182,212) 35%, rgb(16,185,129) 70%, rgb(245,158,11) 100%)" },
+    { match: ["soil temperature"], param: "soil_temperature_0cm", unit: "°C", min: -5, max: 35, grad: "linear-gradient(90deg, rgb(37,99,235) 0%, rgb(16,185,129) 40%, rgb(245,158,11) 75%, rgb(220,38,38) 100%)" },
+    { match: ["1000 hpa"], param: "temperature_1000hPa", unit: "°C", min: -15, max: 35, grad: "linear-gradient(90deg, rgb(37,99,235) 0%, rgb(16,185,129) 50%, rgb(220,38,38) 100%)" },
+    { match: ["925 hpa"], param: "temperature_925hPa", unit: "°C", min: -20, max: 30, grad: "linear-gradient(90deg, rgb(37,99,235) 0%, rgb(16,185,129) 50%, rgb(220,38,38) 100%)" },
+    { match: ["850 hpa"], param: "temperature_850hPa", unit: "°C", min: -25, max: 25, grad: "linear-gradient(90deg, rgb(37,99,235) 0%, rgb(16,185,129) 50%, rgb(220,38,38) 100%)" },
+    { match: ["700 hpa"], param: "temperature_700hPa", unit: "°C", min: -35, max: 15, grad: "linear-gradient(90deg, rgb(37,99,235) 0%, rgb(16,185,129) 50%, rgb(220,38,38) 100%)" },
+    { match: ["600 hpa"], param: "temperature_600hPa", unit: "°C", min: -45, max: 5, grad: "linear-gradient(90deg, rgb(37,99,235) 0%, rgb(16,185,129) 50%, rgb(220,38,38) 100%)" },
+    { match: ["500 hpa"], param: "temperature_500hPa", unit: "°C", min: -55, max: -5, grad: "linear-gradient(90deg, rgb(37,99,235) 0%, rgb(16,185,129) 50%, rgb(220,38,38) 100%)" },
+    { match: ["400 hpa"], param: "temperature_400hPa", unit: "°C", min: -65, max: -15, grad: "linear-gradient(90deg, rgb(37,99,235) 0%, rgb(16,185,129) 50%, rgb(220,38,38) 100%)" },
+    { match: ["300 hpa"], param: "temperature_300hPa", unit: "°C", min: -75, max: -25, grad: "linear-gradient(90deg, rgb(37,99,235) 0%, rgb(16,185,129) 50%, rgb(220,38,38) 100%)" },
+    { match: ["250 hpa"], param: "temperature_250hPa", unit: "°C", min: -75, max: -30, grad: "linear-gradient(90deg, rgb(37,99,235) 0%, rgb(16,185,129) 50%, rgb(220,38,38) 100%)" },
+    { match: ["200 hpa"], param: "temperature_200hPa", unit: "°C", min: -75, max: -35, grad: "linear-gradient(90deg, rgb(37,99,235) 0%, rgb(16,185,129) 50%, rgb(220,38,38) 100%)" },
+    { match: ["150 hpa"], param: "temperature_150hPa", unit: "°C", min: -80, max: -40, grad: "linear-gradient(90deg, rgb(37,99,235) 0%, rgb(16,185,129) 50%, rgb(220,38,38) 100%)" },
+    { match: ["100 hpa"], param: "temperature_100hPa", unit: "°C", min: -80, max: -40, grad: "linear-gradient(90deg, rgb(37,99,235) 0%, rgb(16,185,129) 50%, rgb(220,38,38) 100%)" },
+    { match: ["50 hpa"], param: "temperature_50hPa", unit: "°C", min: -80, max: -35, grad: "linear-gradient(90deg, rgb(37,99,235) 0%, rgb(16,185,129) 50%, rgb(220,38,38) 100%)" },
+    { match: ["relative humidity", "humidity"], param: "relative_humidity_2m", unit: "%", min: 0, max: 100, grad: "linear-gradient(90deg, rgb(217,119,6) 0%, rgb(234,179,8) 35%, rgb(34,197,94) 65%, rgb(29,78,216) 100%)" },
+    { match: ["low cloud"], param: "cloud_cover_low", unit: "%", min: 0, max: 100, grad: "linear-gradient(90deg, rgb(56,189,248) 0%, rgb(148,163,184) 50%, rgb(71,85,105) 100%)" },
+    { match: ["mid cloud"], param: "cloud_cover_mid", unit: "%", min: 0, max: 100, grad: "linear-gradient(90deg, rgb(56,189,248) 0%, rgb(148,163,184) 50%, rgb(71,85,105) 100%)" },
+    { match: ["high cloud"], param: "cloud_cover_high", unit: "%", min: 0, max: 100, grad: "linear-gradient(90deg, rgb(56,189,248) 0%, rgb(148,163,184) 50%, rgb(71,85,105) 100%)" },
+    { match: ["cloud cover", "cloud"], param: "cloud_cover", unit: "%", min: 0, max: 100, grad: "linear-gradient(90deg, rgb(56,189,248) 0%, rgb(148,163,184) 50%, rgb(71,85,105) 100%)" },
+    { match: ["snowfall"], param: "snowfall", unit: "cm", min: 0, max: 50, grad: "linear-gradient(90deg, rgb(226,232,240) 0%, rgb(125,211,252) 40%, rgb(37,99,235) 75%, rgb(126,34,206) 100%)" },
+    { match: ["showers"], param: "showers", unit: "mm", min: 0, max: 50, grad: "linear-gradient(90deg, rgb(148,163,184) 0%, rgb(56,189,248) 25%, rgb(37,99,235) 55%, rgb(139,92,246) 80%, rgb(190,24,93) 100%)" },
+    { match: ["rain"], param: "rain", unit: "mm", min: 0, max: 50, grad: "linear-gradient(90deg, rgb(148,163,184) 0%, rgb(56,189,248) 25%, rgb(37,99,235) 55%, rgb(139,92,246) 80%, rgb(190,24,93) 100%)" },
+    { match: ["precipitation"], param: "precipitation", unit: "mm", min: 0, max: 50, grad: "linear-gradient(90deg, rgb(148,163,184) 0%, rgb(56,189,248) 25%, rgb(37,99,235) 55%, rgb(139,92,246) 80%, rgb(190,24,93) 100%)" },
+    { match: ["cape"], param: "cape", unit: "J/kg", min: 0, max: 3000, grad: "linear-gradient(90deg, rgb(30,64,175) 0%, rgb(6,182,212) 35%, rgb(250,204,21) 70%, rgb(220,38,38) 100%)" },
+    { match: ["wind speed 80m"], param: "wind_speed_80m", unit: "m/s", min: 0, max: 35, grad: "linear-gradient(90deg, rgb(16,185,129) 0%, rgb(234,179,8) 35%, rgb(249,115,22) 70%, rgb(185,28,28) 100%)" },
+    { match: ["wind speed 100m"], param: "wind_speed_100m", unit: "m/s", min: 0, max: 35, grad: "linear-gradient(90deg, rgb(16,185,129) 0%, rgb(234,179,8) 35%, rgb(249,115,22) 70%, rgb(185,28,28) 100%)" },
+    { match: ["wind speed 10m", "wind speed"], param: "wind_speed_10m", unit: "m/s", min: 0, max: 35, grad: "linear-gradient(90deg, rgb(16,185,129) 0%, rgb(234,179,8) 35%, rgb(249,115,22) 70%, rgb(185,28,28) 100%)" },
+    { match: ["wind gust", "gust"], param: "wind_gusts_10m", unit: "m/s", min: 0, max: 45, grad: "linear-gradient(90deg, rgb(16,185,129) 0%, rgb(234,179,8) 35%, rgb(249,115,22) 70%, rgb(185,28,28) 100%)" },
+    { match: ["wind direction"], param: "wind_direction_10m", unit: "°", min: 0, max: 360, grad: "linear-gradient(90deg, rgb(37,99,235) 0%, rgb(16,185,129) 33%, rgb(245,158,11) 66%, rgb(220,38,38) 100%)" },
+    { match: ["mean sea level pressure", "pressure msl"], param: "pressure_msl", unit: "hPa", min: 980, max: 1040, grad: "linear-gradient(90deg, rgb(124,58,237) 0%, rgb(37,99,235) 33%, rgb(16,185,129) 66%, rgb(239,68,68) 100%)" },
+    { match: ["surface pressure"], param: "surface_pressure", unit: "hPa", min: 980, max: 1040, grad: "linear-gradient(90deg, rgb(124,58,237) 0%, rgb(37,99,235) 33%, rgb(16,185,129) 66%, rgb(239,68,68) 100%)" },
+    { match: ["visibility"], param: "visibility", unit: "m", min: 0, max: 20000, grad: "linear-gradient(90deg, rgb(148,163,184) 0%, rgb(234,179,8) 25%, rgb(16,185,129) 60%, rgb(56,189,248) 100%)" },
+    { match: ["soil moisture"], param: "soil_moisture_0_1cm", unit: "m³/m³", min: 0, max: 0.6, grad: "linear-gradient(90deg, rgb(217,119,6) 0%, rgb(234,179,8) 35%, rgb(34,197,94) 70%, rgb(29,78,216) 100%)" }
+  ];
 
   function getActiveLabel(){
     var sel = document.querySelector("#ew-left-vars-panel button[style*='38bdf8'], .var-item.active, .active[data-var], [aria-selected='true'], li.active, button.active");
@@ -7041,66 +7081,22 @@
     return "temperature 2m [°C]";
   }
 
-  function getVarSpec(label){
-    var t = String(label || "").toLowerCase();
-    var unitMatch = String(label || "").match(/\[([^\]]+)\]/);
-    var rawUnit = unitMatch ? unitMatch[1].trim() : "";
-
-    if(t.includes("visibility")){
-      return {min:0, max:20000, u:"m", grad:"linear-gradient(90deg, rgb(148,163,184) 0%, rgb(234,179,8) 25%, rgb(16,185,129) 60%, rgb(56,189,248) 100%)"};
+  function resolveSpec(label){
+    var low = String(label || "").toLowerCase();
+    for(var i = 0; i < VAR_SPECS.length; i++){
+      var item = VAR_SPECS[i];
+      for(var k = 0; k < item.match.length; k++){
+        if(low.includes(item.match[k])) return item;
+      }
     }
-    if(t.includes("wind direction") || rawUnit === "°"){
-      return {min:0, max:360, u:"°", grad:"linear-gradient(90deg, rgb(37,99,235) 0%, rgb(16,185,129) 33%, rgb(245,158,11) 66%, rgb(220,38,38) 100%)"};
-    }
-    if(t.includes("soil moisture") || t.includes("m³/m³")){
-      return {min:0, max:0.6, u:"m³/m³", grad:"linear-gradient(90deg, rgb(217,119,6) 0%, rgb(234,179,8) 35%, rgb(34,197,94) 70%, rgb(29,78,216) 100%)"};
-    }
-    if(t.includes("snowfall") || t.includes("cm")){
-      return {min:0, max:50, u:"cm", grad:"linear-gradient(90deg, rgb(226,232,240) 0%, rgb(125,211,252) 40%, rgb(37,99,235) 75%, rgb(126,34,206) 100%)"};
-    }
-    if(t.includes("precip") || t.includes("rain") || t.includes("showers") || t.includes("mm")){
-      return {min:0, max:50, u:"mm", grad:"linear-gradient(90deg, rgb(148,163,184) 0%, rgb(56,189,248) 25%, rgb(37,99,235) 55%, rgb(139,92,246) 80%, rgb(190,24,93) 100%)"};
-    }
-    if(t.includes("pressure") || t.includes("hpa")){
-      return {min:980, max:1040, u:"hPa", grad:"linear-gradient(90deg, rgb(124,58,237) 0%, rgb(37,99,235) 33%, rgb(16,185,129) 66%, rgb(239,68,68) 100%)"};
-    }
-    if(t.includes("humidity") || t.includes("cloud") || t.includes("%")){
-      return {min:0, max:100, u:"%", grad:"linear-gradient(90deg, rgb(217,119,6) 0%, rgb(234,179,8) 35%, rgb(34,197,94) 65%, rgb(29,78,216) 100%)"};
-    }
-    if(t.includes("wind") || t.includes("gust") || t.includes("m/s")){
-      return {min:0, max:35, u:"m/s", grad:"linear-gradient(90deg, rgb(16,185,129) 0%, rgb(234,179,8) 35%, rgb(249,115,22) 70%, rgb(185,28,28) 100%)"};
-    }
-    if(t.includes("cape") || t.includes("j/kg")){
-      return {min:0, max:3000, u:"J/kg", grad:"linear-gradient(90deg, rgb(30,64,175) 0%, rgb(6,182,212) 35%, rgb(250,204,21) 70%, rgb(220,38,38) 100%)"};
-    }
-    return {min:-10, max:40, u: rawUnit || "°C", grad:"linear-gradient(90deg, rgb(37,99,235) 0%, rgb(6,182,212) 25%, rgb(16,185,129) 50%, rgb(245,158,11) 75%, rgb(220,38,38) 100%)"};
-  }
-
-  function paramFor(label){
-    var l = String(label || "").toLowerCase();
-    if(l.includes("visibility")) return "visibility";
-    if(l.includes("apparent")) return "apparent_temperature";
-    if(l.includes("humidity")) return "relative_humidity_2m";
-    if(l.includes("dew")) return "dew_point_2m";
-    if(l.includes("showers")) return "showers";
-    if(l.includes("snowfall")) return "snowfall";
-    if(l.includes("rain")) return "rain";
-    if(l.includes("precipitation")) return "precipitation";
-    if(l.includes("cape")) return "cape";
-    if(l.includes("gust")) return "wind_gusts_10m";
-    if(l.includes("wind direction")) return "wind_direction_10m";
-    if(l.includes("wind speed 80m")) return "wind_speed_80m";
-    if(l.includes("wind speed 100m")) return "wind_speed_100m";
-    if(l.includes("wind speed")) return "wind_speed_10m";
-    if(l.includes("sea level pressure") || l.includes("pressure msl")) return "pressure_msl";
-    if(l.includes("surface pressure")) return "surface_pressure";
-    if(l.includes("low cloud")) return "cloud_cover_low";
-    if(l.includes("mid cloud")) return "cloud_cover_mid";
-    if(l.includes("high cloud")) return "cloud_cover_high";
-    if(l.includes("cloud")) return "cloud_cover";
-    if(l.includes("soil temperature")) return "soil_temperature_0cm";
-    if(l.includes("soil moisture")) return "soil_moisture_0_1cm";
-    return "temperature_2m";
+    var um = String(label || "").match(/\[([^\]]+)\]/);
+    return {
+      param: "temperature_2m",
+      unit: um ? um[1].trim() : "°C",
+      min: -10,
+      max: 40,
+      grad: "linear-gradient(90deg, rgb(37,99,235) 0%, rgb(6,182,212) 25%, rgb(16,185,129) 50%, rgb(245,158,11) 75%, rgb(220,38,38) 100%)"
+    };
   }
 
   function getCoord(){
@@ -7149,7 +7145,7 @@
     var url = baseUrl + "?latitude=" + lat.toFixed(4) + "&longitude=" + lon.toFixed(4) +
       "&current=" + encodeURIComponent(param) +
       "&hourly=" + encodeURIComponent(param) +
-      "&forecast_days=1&timezone=auto";
+      "&wind_speed_unit=ms&forecast_days=1&timezone=auto";
     var ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
     var tm = ctrl ? setTimeout(function(){ ctrl.abort(); }, 3500) : null;
     try{
@@ -7170,17 +7166,25 @@
     return Number(val).toFixed(1).replace(/\.0$/, "");
   }
 
-  function syncCbarWithSpec(spec){
+  function ensureCbarVisibleAndSynced(spec){
     var cbar = document.getElementById("ew-main-bottom-cbar");
     if(!cbar) return;
+    cbar.style.removeProperty("display");
+    cbar.style.opacity = "1";
+    cbar.style.visibility = "visible";
+
     var gradEl = cbar.querySelector("[style*='linear-gradient']");
-    if(gradEl) gradEl.style.background = spec.grad;
+    if(gradEl){
+      gradEl.style.removeProperty("display");
+      gradEl.style.background = spec.grad;
+    }
 
     var all = cbar.querySelectorAll("span, div, small");
     var ticks = [];
     for(var i = 0; i < all.length; i++){
       var el = all[i];
       if(!el || el.children.length > 0) continue;
+      el.style.removeProperty("display");
       var t = (el.textContent || "").trim();
       if(!t) continue;
       if(/(?:YAKLAŞIK|Yaklaşık)/i.test(t) && !t.includes(":")){
@@ -7195,20 +7199,19 @@
       for(var j = 0; j < ticks.length; j++){
         var ratio = j / (ticks.length - 1);
         var v = spec.min + (spec.max - spec.min) * ratio;
-        var numStr = (spec.u === "m" || spec.u === "°" || spec.u === "J/kg")
+        var numStr = (spec.unit === "m" || spec.unit === "°" || spec.unit === "J/kg")
           ? String(Math.round(v))
-          : (spec.u === "m³/m³" ? v.toFixed(2) : v.toFixed(1).replace(/\.0$/, ""));
-        ticks[j].textContent = (j === ticks.length - 1) ? (numStr + " " + spec.u) : numStr;
+          : (spec.unit === "m³/m³" ? v.toFixed(2) : v.toFixed(1).replace(/\.0$/, ""));
+        ticks[j].textContent = (j === ticks.length - 1) ? (numStr + " " + spec.unit) : numStr;
       }
     }
   }
 
   function renderStrictLive(){
     var activeLabel = getActiveLabel();
-    var spec = getVarSpec(activeLabel);
-    var isVis = activeLabel.toLowerCase().includes("visibility");
+    var spec = resolveSpec(activeLabel);
 
-    syncCbarWithSpec(spec);
+    ensureCbarVisibleAndSynced(spec);
 
     var all = document.querySelectorAll("span, div, p, b, strong, small, label");
     for(var i = 0; i < all.length; i++){
@@ -7237,17 +7240,6 @@
         continue;
       }
 
-      if(isVis && /°C/i.test(txt) && !txt.includes("temperature")){
-        if(latestLive && latestLive.label === activeLabel && latestLive.unit === "m"){
-          el.textContent = txt.includes(":")
-            ? ((txt.split(":")[0].trim() || activeLabel) + ": " + latestLive.displayVal)
-            : latestLive.displayVal;
-        } else {
-          el.textContent = txt.includes(":") ? ((txt.split(":")[0].trim() || activeLabel) + ": —") : "—";
-        }
-        continue;
-      }
-
       if(latestLive && latestLive.label === activeLabel && (txt.endsWith(": —") || txt.endsWith(": -") || txt === "—" || txt === "-")){
         if(txt === "—" || txt === "-"){
           el.textContent = activeLabel + ": " + latestLive.displayVal;
@@ -7263,8 +7255,7 @@
     if(inflight && !force) return;
     var c = getCoord();
     var label = getActiveLabel();
-    var spec = getVarSpec(label);
-    var param = paramFor(label);
+    var spec = resolveSpec(label);
     var key = c.lat.toFixed(4) + "," + c.lon.toFixed(4) + "|" + label;
 
     if(!force && key === lastKey){
@@ -7274,17 +7265,17 @@
 
     inflight = true;
     try{
-      var val = await tryFetchValue("https://api.open-meteo.com/v1/ecmwf", c.lat, c.lon, param);
+      var val = await tryFetchValue("https://api.open-meteo.com/v1/ecmwf", c.lat, c.lon, spec.param);
       if(val === null){
-        val = await tryFetchValue("https://api.open-meteo.com/v1/forecast", c.lat, c.lon, param);
+        val = await tryFetchValue("https://api.open-meteo.com/v1/forecast", c.lat, c.lon, spec.param);
       }
       lastKey = key;
       if(val !== null && Number.isFinite(Number(val))){
-        var numStr = formatNumberByUnit(val, spec.u);
+        var numStr = formatNumberByUnit(val, spec.unit);
         latestLive = {
           label: label,
-          unit: spec.u,
-          displayVal: numStr + " " + spec.u + " · ECMWF CANLI"
+          unit: spec.unit,
+          displayVal: numStr + " " + spec.unit + " · ECMWF CANLI"
         };
       } else {
         latestLive = null;
@@ -7304,7 +7295,7 @@
   }, true);
 
   refreshLive(true);
-  setInterval(function(){ refreshLive(false); }, 300);
+  setInterval(function(){ refreshLive(false); }, 350);
 })();
 </script>
 </body>
