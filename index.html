@@ -16029,13 +16029,15 @@ body #ew-exact-cbar-box:not(.ew-no-data) #ew-bc-grad {
 </script>
 <!-- EW_BC_CHILDLIST_FIX_END -->
 
-<!-- EW_CLEAN_DOM_SYNC_START -->
+
+
+<!-- EW_SELECT_CBAR_START -->
 <script>
 (function () {
-  if (window.__ewCleanDomSync) return;
-  window.__ewCleanDomSync = true;
+  if (window.__ewSelectCbar) return;
+  window.__ewSelectCbar = true;
 
-  const PROFILES = [
+  const SPECS = [
     { re: /kar ya[ğg][ıi][şs][ıi]|\bsf\b|snowfall/i, param: "snowfall", defUnit: "cm", min: 0, max: 25,
       grad: "linear-gradient(90deg, #07192f 0%, #0369a1 25%, #0ea5e9 50%, #7dd3fc 75%, #ffffff 100%)",
       stops: [[0,[7,25,47]],[0.25,[3,105,161]],[0.5,[14,165,233]],[0.75,[125,211,252]],[1,[255,255,255]]] },
@@ -16094,7 +16096,7 @@ body #ew-exact-cbar-box:not(.ew-no-data) #ew-bc-grad {
       stops: [[0,[30,27,75]],[0.2,[37,99,235]],[0.4,[6,182,212]],[0.58,[34,197,94]],[0.78,[234,179,8]],[1,[220,38,38]]] }
   ];
 
-  const st = {
+  const cur = {
     name: null,
     unit: null,
     param: null,
@@ -16109,72 +16111,53 @@ body #ew-exact-cbar-box:not(.ew-no-data) #ew-bc-grad {
     busy: false
   };
 
-  function makeProfile(name, unit) {
+  function buildSelection(name, unit) {
     const cleanName = (name || "").replace(/\s+/g, " ").trim();
     const cleanUnit = (unit || "").replace(/\s+/g, " ").trim();
     if (!cleanName || cleanName.length > 90) return null;
-    for (const pr of PROFILES) {
-      if (pr.re.test(cleanName)) {
+    if (/^(Sıcaklık|Yağış & Kar|Rüzgar|Basınç & Nem|Bulut & Konveksiyon|Radyasyon|Toprak Katmanları|Basınç Seviyeleri \(hPa\)|ECMWF DEĞİŞKENLER|Türkçe veya kod ara)$/i.test(cleanName)) {
+      return null;
+    }
+    for (const sp of SPECS) {
+      if (sp.re.test(cleanName)) {
         return {
           name: cleanName,
-          unit: cleanUnit || pr.defUnit,
-          param: pr.param,
-          min: pr.min,
-          max: pr.max,
-          grad: pr.grad,
-          stops: pr.stops
+          unit: (cleanUnit && !/^(Birim|—|-)$/i.test(cleanUnit)) ? cleanUnit : sp.defUnit,
+          param: sp.param,
+          min: sp.min,
+          max: sp.max,
+          grad: sp.grad,
+          stops: sp.stops
         };
       }
     }
     return null;
   }
 
-  function profileFromElement(el) {
-    if (!el) return null;
-    const row = el.closest ? (el.closest(".ew-ep-item, button, li, [role='button']") || el.parentElement || el) : el;
-    const unitEl = row.querySelector ? row.querySelector(".ew-ep-unit") : null;
-    if (unitEl) {
-      const unitTxt = (unitEl.textContent || "").trim();
-      const nonUnitLeaves = Array.from(row.querySelectorAll("*")).filter(n =>
-        n !== unitEl && !unitEl.contains(n) && n.children.length === 0 && (n.textContent || "").trim()
-      );
-      if (nonUnitLeaves.length > 0) {
-        return makeProfile(nonUnitLeaves[0].textContent, unitTxt);
+  function findRowWithUnit(target) {
+    const panel = document.getElementById("ew-ecmwf-panel");
+    if (!panel || !target || !panel.contains(target)) return null;
+
+    let node = target;
+    for (let depth = 0; depth < 6 && node && node !== panel; depth++) {
+      const unitNode = node.querySelector && node.querySelector(".ew-ep-unit");
+      if (unitNode) {
+        const unitText = (unitNode.textContent || "").trim();
+        const leafTexts = Array.from(node.querySelectorAll("*"))
+          .filter(el => el !== unitNode && !unitNode.contains(el) && el.children.length === 0)
+          .map(el => (el.textContent || "").replace(/\s+/g, " ").trim())
+          .filter(Boolean);
+        if (leafTexts.length > 0) {
+          const picked = buildSelection(leafTexts[0], unitText);
+          if (picked) return picked;
+        }
       }
-    }
-    const leaves = row.querySelectorAll ? Array.from(row.querySelectorAll("*")).filter(n => n.children.length === 0 && (n.textContent || "").trim()) : [];
-    if (leaves.length >= 2) {
-      return makeProfile(leaves[0].textContent, leaves[1].textContent);
+      node = node.parentElement;
     }
     return null;
   }
 
-  function profileFromConfirmedBadge() {
-    const panel = document.getElementById("ew-ecmwf-panel");
-    if (!panel) return null;
-    const leaves = Array.from(panel.querySelectorAll("*")).filter(n => n.children.length === 0);
-    const badge = leaves.find(n => /^Teyitli ECMWF\s*\(/i.test((n.textContent || "").trim()));
-    if (!badge) return null;
-    const m = badge.textContent.match(/Teyitli ECMWF\s*\(([^)]+)\)/i);
-    if (!m) return null;
-    const code = m[1].trim();
-    const matched = PROFILES.find(pr => pr.param === code);
-    if (!matched) return null;
-
-    // Sol listede .ew-ep-unit yanindaki ad varsa onu koru
-    for (const uEl of panel.querySelectorAll(".ew-ep-unit")) {
-      const parent = uEl.parentElement;
-      if (!parent) continue;
-      const firstLeaf = Array.from(parent.querySelectorAll("*")).find(n => n !== uEl && n.children.length === 0 && (n.textContent || "").trim());
-      if (firstLeaf) {
-        const candidate = makeProfile(firstLeaf.textContent, uEl.textContent);
-        if (candidate && candidate.param === code) return candidate;
-      }
-    }
-    return makeProfile(code, matched.defUnit);
-  }
-
-  function interpColor(stops, ratio) {
+  function colorForVal(stops, ratio) {
     const r = Math.max(0, Math.min(1, ratio));
     const list = Array.isArray(stops) && stops.length >= 2 ? stops : [[0,[37,99,235]],[0.5,[6,182,212]],[1,[239,68,68]]];
     for (let i = 0; i < list.length - 1; i++) {
@@ -16200,7 +16183,7 @@ body #ew-exact-cbar-box:not(.ew-no-data) #ew-bc-grad {
     return v.toFixed(2);
   }
 
-  function readMetaCoords() {
+  function readCoords() {
     const meta = document.getElementById("ew-bc-meta");
     const txt = (meta && meta.textContent) || document.body.innerText || "";
     const m = txt.match(/(-?\d+(?:\.\d+)?)\s*°\s*[NSns]\s*,\s*(-?\d+(?:\.\d+)?)\s*°\s*[EWew]/);
@@ -16208,44 +16191,43 @@ body #ew-exact-cbar-box:not(.ew-no-data) #ew-bc-grad {
       const a = parseFloat(m[1]);
       const b = parseFloat(m[2]);
       if (Number.isFinite(a) && Number.isFinite(b)) {
-        st.lat = a;
-        st.lon = b;
+        cur.lat = a;
+        cur.lon = b;
       }
     }
   }
 
-  function applyCbarState() {
-    if (!st.name || st.busy) return;
+  function renderCbar() {
+    if (!cur.name || cur.busy) return;
     const box = document.getElementById("ew-exact-cbar-box");
     if (!box) return;
 
-    st.busy = true;
+    cur.busy = true;
     try {
       const varEl = document.getElementById("ew-bc-var");
-      const wantVar = `${st.name} · Birim: ${st.unit}`;
+      const wantVar = `${cur.name} · Birim: ${cur.unit}`;
       if (varEl && varEl.textContent !== wantVar) varEl.textContent = wantVar;
 
       const valEl = document.getElementById("ew-bc-val");
-      const wantVal = `${fmtVal(st.val)} ${st.unit}`;
+      const wantVal = `${fmtVal(cur.val)} ${cur.unit}`;
       if (valEl && valEl.textContent !== wantVal) valEl.textContent = wantVal;
 
       const gradEl = document.getElementById("ew-bc-grad");
-      if (gradEl && st.grad) {
-        gradEl.style.setProperty("background", st.grad, "important");
+      if (gradEl && cur.grad) {
+        gradEl.style.setProperty("background", cur.grad, "important");
       }
 
-      const ratio = (typeof st.val === "number" && Number.isFinite(st.val) && st.max > st.min)
-        ? (st.val - st.min) / (st.max - st.min)
+      const ratio = (typeof cur.val === "number" && Number.isFinite(cur.val) && cur.max > cur.min)
+        ? (cur.val - cur.min) / (cur.max - cur.min)
         : 0;
-      const col = interpColor(st.stops, ratio);
-      if (valEl) valEl.style.setProperty("color", col, "important");
+      if (valEl) valEl.style.setProperty("color", colorForVal(cur.stops, ratio), "important");
 
       const ticksBox = document.getElementById("ew-bc-ticks");
       const tickSpans = ticksBox ? Array.from(ticksBox.querySelectorAll("span")) : [];
       const labels = [0, 0.25, 0.5, 0.75, 1].map((k, idx) => {
-        const raw = st.min + (st.max - st.min) * k;
-        const txt = fmtTick(raw);
-        return (idx === 0 || idx === 4) ? `${txt} ${st.unit}` : txt;
+        const raw = cur.min + (cur.max - cur.min) * k;
+        const t = fmtTick(raw);
+        return (idx === 0 || idx === 4) ? `${t} ${cur.unit}` : t;
       });
       if (tickSpans.length >= 5) {
         tickSpans.slice(0, 5).forEach((sp, i) => {
@@ -16253,92 +16235,83 @@ body #ew-exact-cbar-box:not(.ew-no-data) #ew-bc-grad {
         });
       }
     } finally {
-      st.busy = false;
+      cur.busy = false;
     }
   }
 
-  async function fetchCurrentVal(force) {
-    if (!st.param) return;
-    readMetaCoords();
-    const key = `${st.param}|${st.lat.toFixed(4)}|${st.lon.toFixed(4)}`;
-    if (!force && key === st.sig && typeof st.val === "number") {
-      applyCbarState();
+  async function fetchLive(force) {
+    if (!cur.param) return;
+    readCoords();
+    const sig = `${cur.param}|${cur.lat.toFixed(4)}|${cur.lon.toFixed(4)}`;
+    if (!force && sig === cur.sig && typeof cur.val === "number") {
+      renderCbar();
       return;
     }
-    st.sig = key;
+    cur.sig = sig;
 
-    const endpoints = [
-      `https://api.open-meteo.com/v1/ecmwf?latitude=${encodeURIComponent(st.lat)}&longitude=${encodeURIComponent(st.lon)}&hourly=${encodeURIComponent(st.param)}&timezone=auto&forecast_days=2`,
-      `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(st.lat)}&longitude=${encodeURIComponent(st.lon)}&hourly=${encodeURIComponent(st.param)}&timezone=auto&forecast_days=2`
+    const urls = [
+      `https://api.open-meteo.com/v1/ecmwf?latitude=${encodeURIComponent(cur.lat)}&longitude=${encodeURIComponent(cur.lon)}&hourly=${encodeURIComponent(cur.param)}&timezone=auto&forecast_days=2`,
+      `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(cur.lat)}&longitude=${encodeURIComponent(cur.lon)}&hourly=${encodeURIComponent(cur.param)}&timezone=auto&forecast_days=2`
     ];
 
-    for (const url of endpoints) {
+    for (const url of urls) {
       try {
-        const res = await fetch(url);
-        if (!res.ok) continue;
-        const data = await res.json();
-        const hourly = data && data.hourly;
-        const arr = hourly && hourly[st.param];
+        const r = await fetch(url);
+        if (!r.ok) continue;
+        const j = await r.json();
+        const hourly = j && j.hourly;
+        const arr = hourly && hourly[cur.param];
         const times = (hourly && hourly.time) || [];
         if (Array.isArray(arr) && arr.length > 0) {
-          const hourPrefix = new Date().toISOString().slice(0, 13);
-          let idx = times.findIndex(t => typeof t === "string" && t.startsWith(hourPrefix));
+          const prefix = new Date().toISOString().slice(0, 13);
+          let idx = times.findIndex(t => typeof t === "string" && t.startsWith(prefix));
           if (idx < 0) idx = 0;
           const v = Number(arr[idx]);
           if (Number.isFinite(v)) {
-            st.val = v;
-            applyCbarState();
+            cur.val = v;
+            renderCbar();
             return;
           }
         }
       } catch (_) {}
     }
-    applyCbarState();
+    renderCbar();
   }
 
-  function activateProfile(pr) {
-    if (!pr) return;
-    const changed = pr.name !== st.name || pr.unit !== st.unit || pr.param !== st.param;
-    st.name = pr.name;
-    st.unit = pr.unit;
-    st.param = pr.param;
-    st.min = pr.min;
-    st.max = pr.max;
-    st.grad = pr.grad;
-    st.stops = pr.stops;
+  function applySelection(sel) {
+    if (!sel) return;
+    const changed = sel.name !== cur.name || sel.unit !== cur.unit || sel.param !== cur.param;
+    cur.name = sel.name;
+    cur.unit = sel.unit;
+    cur.param = sel.param;
+    cur.min = sel.min;
+    cur.max = sel.max;
+    cur.grad = sel.grad;
+    cur.stops = sel.stops;
     if (changed) {
-      st.val = null;
-      st.sig = "";
+      cur.val = null;
+      cur.sig = "";
     }
-    applyCbarState();
-    fetchCurrentVal(true);
+    renderCbar();
+    fetchLive(true);
   }
 
   document.addEventListener("click", function (ev) {
-    const panel = document.getElementById("ew-ecmwf-panel");
-    if (!panel || !panel.contains(ev.target)) return;
-    const pr = profileFromElement(ev.target);
-    if (pr) {
-      activateProfile(pr);
-      setTimeout(() => {
-        const confirmed = profileFromConfirmedBadge() || pr;
-        activateProfile(confirmed);
-      }, 120);
-    }
+    const sel = findRowWithUnit(ev.target);
+    if (!sel) return;
+    applySelection(sel);
+    setTimeout(() => applySelection(sel), 60);
+    setTimeout(() => applySelection(sel), 180);
   }, true);
 
   setInterval(() => {
-    const badgePr = profileFromConfirmedBadge();
-    if (badgePr && (badgePr.name !== st.name || badgePr.unit !== st.unit || badgePr.param !== st.param)) {
-      activateProfile(badgePr);
-    }
-    applyCbarState();
+    if (cur.name) renderCbar();
   }, 150);
 
-  setInterval(() => fetchCurrentVal(false), 5000);
+  setInterval(() => fetchLive(false), 5000);
 })();
 </script>
-<!-- EW_CLEAN_DOM_SYNC_END -->
+<!-- EW_SELECT_CBAR_END -->
 
 </body>
 </html>
