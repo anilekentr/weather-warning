@@ -5103,58 +5103,57 @@
 
 
 
+
 <script id="ew-var-status-sync">
 (function () {
-  function applyVarCell(el, valText, mode) {
-    if (!el) return;
-    let badge = el.querySelector(".ew-src-badge");
-    if (!badge) {
-      badge = document.createElement("span");
-      badge.className = "ew-src-badge";
-      badge.style.cssText = "margin-left:6px;font-size:10px;opacity:0.85;font-weight:600;";
-      el.appendChild(badge);
-    }
-    let valSpan = el.querySelector(".ew-num-val");
-    if (!valSpan) {
-      valSpan = document.createElement("span");
-      valSpan.className = "ew-num-val";
-      el.insertBefore(valSpan, badge);
-    }
+  const UNIT_RE = /(°C|%|mm|cm|hPa|m\/s|°|J\/kg)/i;
+  const NUM_UNIT_RE = /(-?\d+(?:[.,]\d+)?)\s*(°C|%|mm|cm|hPa|m\/s|°|J\/kg)/gi;
 
-    if (valText === null || valText === undefined || valText === "" || valText === "—") {
-      valSpan.textContent = "—";
-      badge.textContent = "";
-      return;
-    }
-
-    valSpan.textContent = valText;
-    if (mode === "live") {
-      badge.textContent = "ECMWF CANLI";
-    } else if (mode === "approx") {
-      badge.textContent = "YAKLAŞIK";
-    } else {
-      valSpan.textContent = "—";
-      badge.textContent = "";
-    }
+  function formatStatusSuffix(mode) {
+    if (mode === "live") return "ECMWF CANLI";
+    if (mode === "approx") return "YAKLAŞIK";
+    return "";
   }
 
-  function resetAllVariablesToDash() {
-    const candidates = document.querySelectorAll(
-      ".var-val, .var-value, .param-val, .ecmwf-var-val, [data-var-val], .var-item .val, .var-row .val"
-    );
-    candidates.forEach((el) => applyVarCell(el, "—", "none"));
+  function scrubElementValuesToDash() {
+    const walker = document.createTreeWalker(document.body || document.documentElement, NodeFilter.SHOW_TEXT);
+    let node;
+    while ((node = walker.nextNode())) {
+      const parent = node.parentElement;
+      if (!parent || parent.closest("#cbar, .cbar, #colorbar, .colorbar, #ew-cbar, .leaflet-popup")) continue;
+      const pid = (parent.id || "").toLowerCase();
+      if (pid.includes("cbar") || pid.includes("ulke") || pid.includes("il") || pid.includes("ilce") || pid.includes("mah") || pid.includes("coord")) {
+        continue;
+      }
 
-    const leftPanel = document.querySelector("#vars-list, #variables, .variables-panel, .var-list, aside");
-    if (leftPanel) {
-      leftPanel.querySelectorAll("span, small, em, b, strong").forEach((el) => {
-        if (el.children.length === 0) {
-          const t = (el.textContent || "").trim();
-          if (/^-?\d+(\.\d+)?(\s*(°C|%|mm|cm|hPa|m\/s|°|J\/kg))?$/.test(t) || t === "—") {
-            el.textContent = "—";
-          }
+      const raw = node.nodeValue || "";
+      const trim = raw.trim();
+      if (!trim) continue;
+
+      if (trim.includes(":") && UNIT_RE.test(trim)) {
+        const idx = trim.indexOf(":");
+        const head = trim.slice(0, idx + 1);
+        const tail = trim.slice(idx + 1);
+        if (NUM_UNIT_RE.test(tail)) {
+          NUM_UNIT_RE.lastIndex = 0;
+          node.nodeValue = raw.replace(trim, `${head} —`);
+          continue;
         }
-      });
+      }
+
+      if (/^-?\d+(?:[.,]\d+)?\s*(°C|%|mm|cm|hPa|m\/s|°|J\/kg)$/i.test(trim)) {
+        node.nodeValue = raw.replace(trim, "—");
+        continue;
+      }
+
+      if (/^-?\d+(?:[.,]\d+)?$/.test(trim) && parent.closest(".var-item, .var-row, .variables-panel, #vars-list, #variables, aside")) {
+        node.nodeValue = raw.replace(trim, "—");
+      }
     }
+
+    document.querySelectorAll(".ew-src-badge").forEach((b) => {
+      b.textContent = "";
+    });
   }
 
   window.ewSetVariableValue = function (keyOrEl, rawVal, unit, mode) {
@@ -5162,23 +5161,29 @@
       ? document.querySelector(`[data-var="${keyOrEl}"], [data-param="${keyOrEl}"], #var-${keyOrEl}`)
       : keyOrEl;
     if (!el) return;
-    if (rawVal === null || rawVal === undefined || !Number.isFinite(Number(rawVal)) || !mode || (mode !== "live" && mode !== "approx")) {
-      applyVarCell(el, "—", "none");
+
+    const validMode = mode === "live" || mode === "approx";
+    const num = Number(rawVal);
+    if (!validMode || rawVal === null || rawVal === undefined || rawVal === "" || !Number.isFinite(num)) {
+      el.textContent = "—";
       return;
     }
-    const numStr = Number(rawVal).toFixed(1).replace(/\.0$/, "");
-    const full = unit ? `${numStr} ${unit}` : numStr;
-    applyVarCell(el, full, mode);
+
+    const numStr = num.toFixed(1).replace(/\.0$/, "");
+    const valStr = unit ? `${numStr} ${unit}` : numStr;
+    const suffix = formatStatusSuffix(mode);
+    el.textContent = suffix ? `${valStr} ${suffix}` : valStr;
   };
 
-  window.ewResetAllVariables = resetAllVariablesToDash;
+  window.ewResetAllVariables = scrubElementValuesToDash;
 
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", resetAllVariablesToDash);
+    document.addEventListener("DOMContentLoaded", scrubElementValuesToDash);
   } else {
-    resetAllVariablesToDash();
+    scrubElementValuesToDash();
   }
-  setTimeout(resetAllVariablesToDash, 300);
+  setTimeout(scrubElementValuesToDash, 250);
+  setTimeout(scrubElementValuesToDash, 800);
 })();
 </script>
 </body>
