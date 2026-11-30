@@ -7025,6 +7025,7 @@
 
 
 
+
 <script id="ew-241b4d8-fix-spots">
 (function(){
   var lastKey = "";
@@ -7166,52 +7167,35 @@
     return Number(val).toFixed(1).replace(/\.0$/, "");
   }
 
-  function ensureCbarVisibleAndSynced(spec){
+  function keepCbarAlive(spec){
     var cbar = document.getElementById("ew-main-bottom-cbar");
     if(!cbar) return;
-    cbar.style.removeProperty("display");
-    cbar.style.opacity = "1";
-    cbar.style.visibility = "visible";
+    if(getComputedStyle(cbar).display === "none"){
+      cbar.style.setProperty("display", "block", "important");
+    }
+    cbar.style.setProperty("opacity", "1", "important");
+    cbar.style.setProperty("visibility", "visible", "important");
 
     var gradEl = cbar.querySelector("[style*='linear-gradient']");
     if(gradEl){
-      gradEl.style.removeProperty("display");
+      if(getComputedStyle(gradEl).display === "none"){
+        gradEl.style.setProperty("display", "block", "important");
+      }
       gradEl.style.background = spec.grad;
     }
+  }
 
-    var all = cbar.querySelectorAll("span, div, small");
-    var ticks = [];
-    for(var i = 0; i < all.length; i++){
-      var el = all[i];
-      if(!el || el.children.length > 0) continue;
-      el.style.removeProperty("display");
-      var t = (el.textContent || "").trim();
-      if(!t) continue;
-      if(/(?:YAKLAŞIK|Yaklaşık)/i.test(t) && !t.includes(":")){
-        el.textContent = "";
-        continue;
-      }
-      if(/^[-+]?\d+(?:\.\d+)?(?:\s*(?:°C|hPa|%|mm|cm|m\/s|J\/kg|m|°|m³\/m³))?$/.test(t)){
-        ticks.push(el);
-      }
-    }
-    if(ticks.length >= 2){
-      for(var j = 0; j < ticks.length; j++){
-        var ratio = j / (ticks.length - 1);
-        var v = spec.min + (spec.max - spec.min) * ratio;
-        var numStr = (spec.unit === "m" || spec.unit === "°" || spec.unit === "J/kg")
-          ? String(Math.round(v))
-          : (spec.unit === "m³/m³" ? v.toFixed(2) : v.toFixed(1).replace(/\.0$/, ""));
-        ticks[j].textContent = (j === ticks.length - 1) ? (numStr + " " + spec.unit) : numStr;
-      }
-    }
+  function fixUnitText(txt, unit){
+    if(unit === "cm") return txt.replace(/([-+]?\d+(?:\.\d+)?)\s*mm/g, "$1 cm");
+    if(unit === "mm") return txt.replace(/([-+]?\d+(?:\.\d+)?)\s*cm/g, "$1 mm");
+    return txt;
   }
 
   function renderStrictLive(){
     var activeLabel = getActiveLabel();
     var spec = resolveSpec(activeLabel);
 
-    ensureCbarVisibleAndSynced(spec);
+    keepCbarAlive(spec);
 
     var all = document.querySelectorAll("span, div, p, b, strong, small, label");
     for(var i = 0; i < all.length; i++){
@@ -7219,15 +7203,6 @@
       if(!el || el.children.length > 0) continue;
       var txt = (el.textContent || "").trim();
       if(!txt) continue;
-
-      var parent = el.parentElement;
-      var siblings = parent ? Array.prototype.filter.call(parent.children, function(c){ return c.children.length === 0; }) : [];
-      var idx = siblings.indexOf(el);
-
-      if(parent && siblings.length >= 4 && idx !== -1 && !txt.includes(":") && /(?:YAKLAŞIK|Yaklaşık|ECMWF CANLI|ECMWF Canlı)/i.test(txt)){
-        el.textContent = "";
-        continue;
-      }
 
       if(/(?:YAKLAŞIK|Yaklaşık)/i.test(txt)){
         if(latestLive && latestLive.label === activeLabel){
@@ -7247,6 +7222,12 @@
           var head = txt.split(":")[0].trim() || activeLabel;
           el.textContent = head + ": " + latestLive.displayVal;
         }
+        continue;
+      }
+
+      if(latestLive && latestLive.label === activeLabel && txt.includes("ECMWF CANLI")){
+        var fixed = fixUnitText(txt, spec.unit);
+        if(fixed !== txt) el.textContent = fixed;
       }
     }
   }
@@ -7288,14 +7269,12 @@
 
   document.addEventListener("click", function(){
     lastKey = "";
-    latestLive = null;
-    renderStrictLive();
-    setTimeout(function(){ refreshLive(true); }, 100);
-    setTimeout(function(){ refreshLive(true); }, 450);
+    setTimeout(function(){ refreshLive(true); }, 120);
+    setTimeout(function(){ refreshLive(true); }, 500);
   }, true);
 
   refreshLive(true);
-  setInterval(function(){ refreshLive(false); }, 350);
+  setInterval(function(){ refreshLive(false); }, 800);
 })();
 </script>
 </body>
