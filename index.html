@@ -7026,6 +7026,7 @@
 
 
 
+
 <script id="ew-241b4d8-fix-spots">
 (function(){
   var lastKey = "";
@@ -7070,6 +7071,34 @@
     { match: ["visibility"], param: "visibility", unit: "m", min: 0, max: 20000, grad: "linear-gradient(90deg, rgb(148,163,184) 0%, rgb(234,179,8) 25%, rgb(16,185,129) 60%, rgb(56,189,248) 100%)" },
     { match: ["soil moisture"], param: "soil_moisture_0_1cm", unit: "m³/m³", min: 0, max: 0.6, grad: "linear-gradient(90deg, rgb(217,119,6) 0%, rgb(234,179,8) 35%, rgb(34,197,94) 70%, rgb(29,78,216) 100%)" }
   ];
+
+  function findCbar(){
+    var el = document.getElementById("ew-main-bottom-cbar");
+    if(el) return el;
+    var candidates = document.querySelectorAll("div, section, aside");
+    for(var i = 0; i < candidates.length; i++){
+      var c = candidates[i];
+      var st = c.getAttribute("style") || "";
+      if(st.includes("linear-gradient") && c.offsetHeight > 0 && c.offsetHeight < 180) return c;
+    }
+    return null;
+  }
+
+  function forceScreenAndCbarVisible(spec){
+    var cbar = findCbar();
+    if(cbar){
+      cbar.style.setProperty("display", "block", "important");
+      cbar.style.setProperty("opacity", "1", "important");
+      cbar.style.setProperty("visibility", "visible", "important");
+      var gradEl = cbar.querySelector("[style*='linear-gradient']");
+      if(gradEl){
+        gradEl.style.setProperty("display", "block", "important");
+        gradEl.style.setProperty("opacity", "1", "important");
+        gradEl.style.setProperty("visibility", "visible", "important");
+        if(spec && spec.grad) gradEl.style.background = spec.grad;
+      }
+    }
+  }
 
   function getActiveLabel(){
     var sel = document.querySelector("#ew-left-vars-panel button[style*='38bdf8'], .var-item.active, .active[data-var], [aria-selected='true'], li.active, button.active");
@@ -7167,35 +7196,10 @@
     return Number(val).toFixed(1).replace(/\.0$/, "");
   }
 
-  function keepCbarAlive(spec){
-    var cbar = document.getElementById("ew-main-bottom-cbar");
-    if(!cbar) return;
-    if(getComputedStyle(cbar).display === "none"){
-      cbar.style.setProperty("display", "block", "important");
-    }
-    cbar.style.setProperty("opacity", "1", "important");
-    cbar.style.setProperty("visibility", "visible", "important");
-
-    var gradEl = cbar.querySelector("[style*='linear-gradient']");
-    if(gradEl){
-      if(getComputedStyle(gradEl).display === "none"){
-        gradEl.style.setProperty("display", "block", "important");
-      }
-      gradEl.style.background = spec.grad;
-    }
-  }
-
-  function fixUnitText(txt, unit){
-    if(unit === "cm") return txt.replace(/([-+]?\d+(?:\.\d+)?)\s*mm/g, "$1 cm");
-    if(unit === "mm") return txt.replace(/([-+]?\d+(?:\.\d+)?)\s*cm/g, "$1 mm");
-    return txt;
-  }
-
   function renderStrictLive(){
     var activeLabel = getActiveLabel();
     var spec = resolveSpec(activeLabel);
-
-    keepCbarAlive(spec);
+    forceScreenAndCbarVisible(spec);
 
     var all = document.querySelectorAll("span, div, p, b, strong, small, label");
     for(var i = 0; i < all.length; i++){
@@ -7222,12 +7226,6 @@
           var head = txt.split(":")[0].trim() || activeLabel;
           el.textContent = head + ": " + latestLive.displayVal;
         }
-        continue;
-      }
-
-      if(latestLive && latestLive.label === activeLabel && txt.includes("ECMWF CANLI")){
-        var fixed = fixUnitText(txt, spec.unit);
-        if(fixed !== txt) el.textContent = fixed;
       }
     }
   }
@@ -7237,8 +7235,9 @@
     var c = getCoord();
     var label = getActiveLabel();
     var spec = resolveSpec(label);
-    var key = c.lat.toFixed(4) + "," + c.lon.toFixed(4) + "|" + label;
+    forceScreenAndCbarVisible(spec);
 
+    var key = c.lat.toFixed(4) + "," + c.lon.toFixed(4) + "|" + label;
     if(!force && key === lastKey){
       renderStrictLive();
       return;
@@ -7267,14 +7266,23 @@
     }
   }
 
+  var observer = new MutationObserver(function(){
+    forceScreenAndCbarVisible(resolveSpec(getActiveLabel()));
+  });
+  observer.observe(document.documentElement || document.body, {attributes: true, subtree: true, attributeFilter: ["style", "class"]});
+
   document.addEventListener("click", function(){
+    forceScreenAndCbarVisible(resolveSpec(getActiveLabel()));
     lastKey = "";
-    setTimeout(function(){ refreshLive(true); }, 120);
-    setTimeout(function(){ refreshLive(true); }, 500);
+    setTimeout(function(){ refreshLive(true); }, 100);
+    setTimeout(function(){ refreshLive(true); }, 400);
   }, true);
 
   refreshLive(true);
-  setInterval(function(){ refreshLive(false); }, 800);
+  setInterval(function(){
+    forceScreenAndCbarVisible(resolveSpec(getActiveLabel()));
+    refreshLive(false);
+  }, 500);
 })();
 </script>
 </body>
