@@ -5721,5 +5721,86 @@
   setTimeout(keepOnlySingleLocationPanelOnRight, 800);
 })();
 </script>
+<script id="ew-fix-distortion-single-panel">
+(function () {
+  function cleanRightAndClipping() {
+    const vw = window.innerWidth || 1280;
+    const vh = window.innerHeight || 720;
+
+    const candidates = Array.from(document.querySelectorAll("div, section, aside")).filter((el) => {
+      if (!el || el.id === "map" || el.id === "ew-left-cbar" || el.id === "ew-top-brand-bar") return false;
+      if (el.closest && el.closest("#map, .leaflet-control-container, #ew-left-cbar, #ew-top-brand-bar")) return false;
+      const cs = getComputedStyle(el);
+      if (cs.position !== "fixed" && cs.position !== "absolute") return false;
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 && r.left > vw * 0.58;
+    });
+
+    const locMatches = candidates.filter((el) => {
+      const t = (el.innerText || "").toUpperCase();
+      return t.includes("KONUM PANELİ") || (t.includes("KOORDİNAT") && t.includes("ÜLKE"));
+    });
+
+    locMatches.sort((a, b) => (b.innerText || "").length - (a.innerText || "").length);
+    const keeper = locMatches[0] || null;
+
+    candidates.forEach((el) => {
+      if (keeper && (el === keeper || keeper.contains(el) || el.contains(keeper))) return;
+      const u = (el.innerText || "").toUpperCase();
+      if (
+        u.includes("KONUM PANELİ") ||
+        u.includes("SEMT/MAHALLE") ||
+        u.includes("SEÇİLİ DEĞİŞKEN") ||
+        u.includes("SICAKLIK [TEMPERATURE_2M]") ||
+        u.includes("KOORDİNAT")
+      ) {
+        el.remove();
+      }
+    });
+
+    if (keeper) {
+      keeper.style.setProperty("position", "fixed", "important");
+      keeper.style.setProperty("top", "14px", "important");
+      keeper.style.setProperty("right", "14px", "important");
+      keeper.style.setProperty("left", "auto", "important");
+      keeper.style.setProperty("bottom", "auto", "important");
+      keeper.style.setProperty("width", "310px", "important");
+      keeper.style.setProperty("max-width", "calc(100vw - 28px)", "important");
+      keeper.style.setProperty("max-height", `${Math.max(180, vh - 90)}px`, "important");
+      keeper.style.setProperty("overflow-y", "auto", "important");
+      keeper.style.setProperty("overflow-x", "visible", "important");
+      keeper.style.setProperty("transform", "none", "important");
+      keeper.style.setProperty("z-index", "1080", "important");
+    }
+
+    document.querySelectorAll("*").forEach((el) => {
+      if (!el || el.id === "map" || (el.closest && el.closest("#map"))) return;
+      if (el.children.length === 0) {
+        const txt = (el.textContent || "").trim();
+        if (txt.includes("°N") || txt.includes("°S") || /,\s*-?\d+(?:[.,]\d+)?°[EW]/.test(txt)) {
+          let cur = el;
+          for (let i = 0; i < 5 && cur && cur !== document.body; i++) {
+            cur.style.setProperty("overflow", "visible", "important");
+            cur.style.setProperty("text-overflow", "clip", "important");
+            cur.style.setProperty("white-space", "nowrap", "important");
+            cur.style.setProperty("max-width", "none", "important");
+            cur.style.setProperty("min-width", "max-content", "important");
+            cur = cur.parentElement;
+          }
+        }
+      }
+    });
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", cleanRightAndClipping);
+  } else {
+    cleanRightAndClipping();
+  }
+  setTimeout(cleanRightAndClipping, 200);
+  setTimeout(cleanRightAndClipping, 700);
+  window.addEventListener("resize", cleanRightAndClipping);
+})();
+</script>
 </body>
 </html>
