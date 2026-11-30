@@ -15764,13 +15764,15 @@ body #ew-exact-cbar-box:not(.ew-no-data) #ew-bc-grad {
 
 
 
-<!-- EW_BC_FINAL_START -->
+
+
+<!-- EW_BC_CHILDLIST_FIX_START -->
 <script>
 (function () {
-  if (window.__ewBcFinal) return;
-  window.__ewBcFinal = true;
+  if (window.__ewBcChildlistFix) return;
+  window.__ewBcChildlistFix = true;
 
-  const VAR_TABLE = [
+  const VAR_DEFS = [
     { re: /180\s*m.*s[ıi]cakl[ıi]k/i, param: "temperature_180m", unit: "°C", min: -10, max: 40, grad: "linear-gradient(90deg, #1e1b4b 0%, #2563eb 20%, #06b6d4 40%, #22c55e 58%, #eab308 78%, #dc2626 100%)" },
     { re: /120\s*m.*s[ıi]cakl[ıi]k/i, param: "temperature_120m", unit: "°C", min: -10, max: 40, grad: "linear-gradient(90deg, #1e1b4b 0%, #2563eb 20%, #06b6d4 40%, #22c55e 58%, #eab308 78%, #dc2626 100%)" },
     { re: /100\s*m.*s[ıi]cakl[ıi]k/i, param: "temperature_100m", unit: "°C", min: -10, max: 40, grad: "linear-gradient(90deg, #1e1b4b 0%, #2563eb 20%, #06b6d4 40%, #22c55e 58%, #eab308 78%, #dc2626 100%)" },
@@ -15793,174 +15795,178 @@ body #ew-exact-cbar-box:not(.ew-no-data) #ew-bc-grad {
     { re: /buharla[şs]ma|terleme|et0/i, param: "et0_fao_evapotranspiration", unit: "mm", min: 0, max: 8, grad: "linear-gradient(90deg, #1e293b 0%, #06b6d4 40%, #22c55e 75%, #eab308 100%)" },
     { re: /toplam ya[ğg][ıi][şs]|ya[ğg][ıi][şs]|\btp\b|precipitation/i, param: "precipitation", unit: "mm", min: 0, max: 30, grad: "linear-gradient(90deg, #0b132b 0%, #0284c7 28%, #06b6d4 56%, #22c55e 80%, #dc2626 100%)" },
 
-    { re: /bas[ıi]n[çc]|pressure|hpa/i, code: "surface_pressure", param: "surface_pressure", unit: "hPa", min: 980, max: 1040, grad: "linear-gradient(90deg, #7c3aed 0%, #2563eb 25%, #06b6d4 50%, #22c55e 75%, #eab308 100%)" },
+    { re: /bas[ıi]n[çc]|pressure|hpa/i, param: "surface_pressure", unit: "hPa", min: 980, max: 1040, grad: "linear-gradient(90deg, #7c3aed 0%, #2563eb 25%, #06b6d4 50%, #22c55e 75%, #eab308 100%)" },
     { re: /nem|humidity/i,          param: "relative_humidity_2m", unit: "%", min: 0, max: 100, grad: "linear-gradient(90deg, #9a3412 0%, #eab308 25%, #22c55e 50%, #06b6d4 75%, #2563eb 100%)" },
     { re: /bulut|cloud/i,            param: "cloud_cover",      unit: "%", min: 0, max: 100, grad: "linear-gradient(90deg, #0f172a 0%, #334155 35%, #64748b 65%, #e2e8f0 100%)" },
     { re: /radyasyon|radiation|solar/i, param: "shortwave_radiation", unit: "W/m²", min: 0, max: 1000, grad: "linear-gradient(90deg, #0f172a 0%, #1d4ed8 25%, #eab308 60%, #f97316 82%, #dc2626 100%)" },
     { re: /toprak|soil/i,            param: "soil_temperature_0_to_7cm", unit: "°C", min: -5, max: 40, grad: "linear-gradient(90deg, #1e1b4b 0%, #2563eb 25%, #06b6d4 50%, #22c55e 75%, #eab308 100%)" }
   ];
 
-  const state = {
-    name: "2 m Hava Sıcaklığı",
-    param: "temperature_2m",
-    unit: "°C",
-    min: -10,
-    max: 40,
-    grad: "linear-gradient(90deg, #1e1b4b 0%, #2563eb 20%, #06b6d4 40%, #22c55e 58%, #eab308 78%, #dc2626 100%)",
+  const cur = {
+    name: null,
+    param: null,
+    unit: null,
+    min: null,
+    max: null,
+    grad: null,
     value: null,
     lat: 40.8550,
     lon: 26.6300,
-    lastSig: ""
+    sig: "",
+    busy: false
   };
 
-  function matchDef(rawName, rawUnit) {
-    const cleanName = (rawName || "").replace(/\s+/g, " ").trim();
-    const cleanUnit = (rawUnit || "").replace(/\s+/g, " ").trim();
-    if (!cleanName || cleanName.length > 85) return null;
-    if (/^(Sıcaklık|Yağış & Kar|Rüzgar|Basınç & Nem|Bulut & Konveksiyon|Radyasyon|Toprak Katmanları|Basınç Seviyeleri \(hPa\)|ECMWF DEĞİŞKENLER|Türkçe veya kod ara)$/i.test(cleanName)) {
+  function findDef(nameText, unitText) {
+    const n = (nameText || "").replace(/\s+/g, " ").trim();
+    const u = (unitText || "").replace(/\s+/g, " ").trim();
+    if (!n || n.length > 85) return null;
+    if (/^(Sıcaklık|Yağış & Kar|Rüzgar|Basınç & Nem|Bulut & Konveksiyon|Radyasyon|Toprak Katmanları|Basınç Seviyeleri \(hPa\)|ECMWF DEĞİŞKENLER|Türkçe veya kod ara)$/i.test(n)) {
       return null;
     }
-    for (const item of VAR_TABLE) {
-      if (item.re.test(cleanName)) {
+    for (const d of VAR_DEFS) {
+      if (d.re.test(n)) {
         return {
-          name: cleanName,
-          param: item.param,
-          unit: (cleanUnit && !/^(Birim|—|-)$/i.test(cleanUnit)) ? cleanUnit : item.unit,
-          min: item.min,
-          max: item.max,
-          grad: item.grad
+          name: n,
+          param: d.param,
+          unit: (u && !/^(Birim|—|-)$/i.test(u)) ? u : d.unit,
+          min: d.min,
+          max: d.max,
+          grad: d.grad
         };
       }
     }
     return null;
   }
 
-  function fmtVal(v) {
+  function fmt(v) {
     if (typeof v !== "number" || !Number.isFinite(v)) return "—";
     if (Math.abs(v) >= 100) return v.toFixed(0);
     return v.toFixed(1).replace(/\.0$/, "");
   }
 
-  function syncCoordsFromBox() {
+  function readCoords() {
     const meta = document.getElementById("ew-bc-meta");
     const box = document.getElementById("ew-exact-cbar-box");
-    const text = ((meta && meta.textContent) || "") + " " + ((box && box.textContent) || "");
-    const m = text.match(/(-?\d+(?:\.\d+)?)\s*°\s*[NSns]\s*,\s*(-?\d+(?:\.\d+)?)\s*°\s*[EWew]/);
+    const s = ((meta && meta.textContent) || "") + " " + ((box && box.textContent) || "");
+    const m = s.match(/(-?\d+(?:\.\d+)?)\s*°\s*[NSns]\s*,\s*(-?\d+(?:\.\d+)?)\s*°\s*[EWew]/);
     if (m) {
       const a = parseFloat(m[1]);
       const b = parseFloat(m[2]);
       if (Number.isFinite(a) && Number.isFinite(b)) {
-        state.lat = a;
-        state.lon = b;
+        cur.lat = a;
+        cur.lon = b;
       }
     }
   }
 
-  function renderCbarNow() {
+  function enforceCbar() {
+    if (!cur.name || !cur.param || cur.busy) return;
     const box = document.getElementById("ew-exact-cbar-box");
     if (!box) return;
 
-    const varEl = document.getElementById("ew-bc-var");
-    if (varEl) {
-      const wantVar = `${state.name} · Birim: ${state.unit}`;
-      if (varEl.textContent !== wantVar) varEl.textContent = wantVar;
-    }
+    cur.busy = true;
+    try {
+      const wantVar = `${cur.name} · Birim: ${cur.unit}`;
+      const varEl = document.getElementById("ew-bc-var");
+      if (varEl && varEl.textContent !== wantVar) {
+        varEl.textContent = wantVar;
+      }
 
-    const valEl = document.getElementById("ew-bc-val");
-    if (valEl) {
-      const wantVal = `Anlık: ${fmtVal(state.value)} ${state.unit}`;
-      if (valEl.textContent !== wantVal) valEl.textContent = wantVal;
-    }
+      const wantVal = `Anlık: ${fmt(cur.value)} ${cur.unit}`;
+      const valEl = document.getElementById("ew-bc-val");
+      if (valEl && valEl.textContent !== wantVal) {
+        valEl.textContent = wantVal;
+      }
 
-    const gradEl = document.getElementById("ew-bc-grad");
-    if (gradEl && state.grad) {
-      gradEl.style.setProperty("background", state.grad, "important");
-    }
+      const gradEl = document.getElementById("ew-bc-grad");
+      if (gradEl && cur.grad) {
+        gradEl.style.setProperty("background", cur.grad, "important");
+      }
 
-    const ticks = [0, 0.25, 0.5, 0.75, 1].map(k => {
-      const n = state.min + (state.max - state.min) * k;
-      return `${fmtVal(n)} ${state.unit}`;
-    });
-
-    const leaves = Array.from(box.querySelectorAll("div, span")).filter(el =>
-      el.children.length === 0 &&
-      !["ew-bc-time", "ew-bc-val", "ew-bc-meta", "ew-bc-var", "ew-bc-grad"].includes(el.id)
-    );
-    if (leaves.length >= 5) {
-      const lastFive = leaves.slice(-5);
-      lastFive.forEach((el, i) => {
-        if (el.textContent !== ticks[i]) el.textContent = ticks[i];
-      });
+      const ticks = [0, 0.25, 0.5, 0.75, 1].map(k => `${fmt(cur.min + (cur.max - cur.min) * k)} ${cur.unit}`);
+      const leaves = Array.from(box.querySelectorAll("div, span")).filter(el =>
+        el.children.length === 0 &&
+        !["ew-bc-time", "ew-bc-val", "ew-bc-meta", "ew-bc-var", "ew-bc-grad"].includes(el.id)
+      );
+      if (leaves.length >= 5) {
+        const tail = leaves.slice(-5);
+        tail.forEach((el, i) => {
+          if (el.textContent !== ticks[i]) el.textContent = ticks[i];
+        });
+      }
+    } finally {
+      cur.busy = false;
     }
   }
 
-  async function pullValue(force) {
-    syncCoordsFromBox();
-    const sig = `${state.param}|${state.lat.toFixed(3)}|${state.lon.toFixed(3)}`;
-    if (!force && sig === state.lastSig && typeof state.value === "number") {
-      renderCbarNow();
+  async function fetchLive(force) {
+    if (!cur.param) return;
+    readCoords();
+    const k = `${cur.param}|${cur.lat.toFixed(3)}|${cur.lon.toFixed(3)}`;
+    if (!force && k === cur.sig && typeof cur.value === "number") {
+      enforceCbar();
       return;
     }
-    state.lastSig = sig;
+    cur.sig = k;
 
-    const endpoints = [
-      `https://api.open-meteo.com/v1/ecmwf?latitude=${encodeURIComponent(state.lat)}&longitude=${encodeURIComponent(state.lon)}&hourly=${encodeURIComponent(state.param)}&timezone=auto&forecast_days=2`,
-      `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(state.lat)}&longitude=${encodeURIComponent(state.lon)}&hourly=${encodeURIComponent(state.param)}&timezone=auto&forecast_days=2`
+    const urls = [
+      `https://api.open-meteo.com/v1/ecmwf?latitude=${encodeURIComponent(cur.lat)}&longitude=${encodeURIComponent(cur.lon)}&hourly=${encodeURIComponent(cur.param)}&timezone=auto&forecast_days=2`,
+      `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(cur.lat)}&longitude=${encodeURIComponent(cur.lon)}&hourly=${encodeURIComponent(cur.param)}&timezone=auto&forecast_days=2`
     ];
 
-    for (const url of endpoints) {
+    for (const url of urls) {
       try {
         const res = await fetch(url);
         if (!res.ok) continue;
         const json = await res.json();
         const hourly = json && json.hourly;
-        const arr = hourly && hourly[state.param];
+        const arr = hourly && hourly[cur.param];
         const times = (hourly && hourly.time) || [];
         if (Array.isArray(arr) && arr.length > 0) {
           const nowPrefix = new Date().toISOString().slice(0, 13);
           let idx = times.findIndex(t => typeof t === "string" && t.startsWith(nowPrefix));
           if (idx < 0) idx = 0;
-          const num = Number(arr[idx]);
-          if (Number.isFinite(num)) {
-            state.value = num;
-            renderCbarNow();
+          const v = Number(arr[idx]);
+          if (Number.isFinite(v)) {
+            cur.value = v;
+            enforceCbar();
             return;
           }
         }
       } catch (_) {}
     }
-    renderCbarNow();
+    enforceCbar();
   }
 
-  function applyDefFromTarget(el) {
+  function activateFromElement(el) {
     if (!el) return;
-    const row = el.closest ? (el.closest(".ew-ep-item, button, li, [role='button'], div") || el) : el;
-    const spans = row.querySelectorAll ? row.querySelectorAll("span") : [];
-    const nameTxt = spans.length ? spans[0].textContent : row.textContent;
+    const item = el.closest ? (el.closest(".ew-ep-item, button, li, [role='button'], div") || el) : el;
+    const spans = item.querySelectorAll ? item.querySelectorAll("span") : [];
+    const nameTxt = spans.length ? spans[0].textContent : item.textContent;
     const unitTxt = spans.length > 1 ? spans[1].textContent : "";
-    const def = matchDef(nameTxt, unitTxt);
+    const def = findDef(nameTxt, unitTxt);
     if (!def) return;
 
-    const changed = def.name !== state.name || def.param !== state.param;
-    state.name = def.name;
-    state.param = def.param;
-    state.unit = def.unit;
-    state.min = def.min;
-    state.max = def.max;
-    state.grad = def.grad;
-    if (changed) {
-      state.value = null;
-      state.lastSig = "";
+    const isNew = def.name !== cur.name || def.param !== cur.param;
+    cur.name = def.name;
+    cur.param = def.param;
+    cur.unit = def.unit;
+    cur.min = def.min;
+    cur.max = def.max;
+    cur.grad = def.grad;
+    if (isNew) {
+      cur.value = null;
+      cur.sig = "";
     }
-    renderCbarNow();
-    pullValue(true);
+    enforceCbar();
+    fetchLive(true);
   }
 
-  function scanSelectedLeft() {
+  function checkActivePanelItem() {
     const panel = document.getElementById("ew-ecmwf-panel");
     if (!panel) return;
-    const nodes = panel.querySelectorAll("*");
-    for (const el of nodes) {
+    const els = panel.querySelectorAll("*");
+    for (const el of els) {
       if (el.children.length > 3) continue;
       const cls = (el.className || "").toString();
       const bg = getComputedStyle(el).backgroundColor || "";
@@ -15974,18 +15980,18 @@ body #ew-exact-cbar-box:not(.ew-no-data) #ew-bc-grad {
       const spans = el.querySelectorAll("span");
       const n = (spans.length ? spans[0].textContent : el.textContent || "").trim();
       const u = (spans.length > 1 ? spans[1].textContent : "").trim();
-      const def = matchDef(n, u);
-      if (def && def.name !== state.name) {
-        state.name = def.name;
-        state.param = def.param;
-        state.unit = def.unit;
-        state.min = def.min;
-        state.max = def.max;
-        state.grad = def.grad;
-        state.value = null;
-        state.lastSig = "";
-        renderCbarNow();
-        pullValue(true);
+      const def = findDef(n, u);
+      if (def && (def.name !== cur.name || def.param !== cur.param)) {
+        cur.name = def.name;
+        cur.param = def.param;
+        cur.unit = def.unit;
+        cur.min = def.min;
+        cur.max = def.max;
+        cur.grad = def.grad;
+        cur.value = null;
+        cur.sig = "";
+        enforceCbar();
+        fetchLive(true);
         return;
       }
     }
@@ -15994,25 +16000,34 @@ body #ew-exact-cbar-box:not(.ew-no-data) #ew-bc-grad {
   document.addEventListener("click", function (ev) {
     const panel = document.getElementById("ew-ecmwf-panel");
     if (!panel || !panel.contains(ev.target)) return;
-    setTimeout(() => applyDefFromTarget(ev.target), 15);
-    setTimeout(() => applyDefFromTarget(ev.target), 120);
+    setTimeout(() => activateFromElement(ev.target), 10);
+    setTimeout(() => activateFromElement(ev.target), 90);
   }, true);
 
+  const observer = new MutationObserver(() => {
+    if (!cur.busy && cur.name) {
+      requestAnimationFrame(enforceCbar);
+    }
+  });
+
+  function attachObserver() {
+    const box = document.getElementById("ew-exact-cbar-box");
+    if (box) {
+      observer.observe(box, { childList: true, characterData: true, subtree: true });
+    }
+  }
+
+  attachObserver();
   setInterval(() => {
-    scanSelectedLeft();
-    renderCbarNow();
-  }, 150);
+    attachObserver();
+    checkActivePanelItem();
+    enforceCbar();
+  }, 120);
 
-  setInterval(() => pullValue(false), 4000);
-
-  setTimeout(() => {
-    scanSelectedLeft();
-    pullValue(true);
-    renderCbarNow();
-  }, 200);
+  setInterval(() => fetchLive(false), 5000);
 })();
 </script>
-<!-- EW_BC_FINAL_END -->
+<!-- EW_BC_CHILDLIST_FIX_END -->
 
 </body>
 </html>
