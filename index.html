@@ -15754,11 +15754,13 @@ body #ew-exact-cbar-box:not(.ew-no-data) #ew-bc-grad {
 </script>
 
 
-<!-- EW_DIRECT_PANEL_CBAR_START -->
+
+
+<!-- EW_RIGHT_PANEL_CBAR_START -->
 <script>
 (function () {
-  if (window.__ewDirectPanelCbar) return;
-  window.__ewDirectPanelCbar = true;
+  if (window.__ewRightPanelCbar) return;
+  window.__ewRightPanelCbar = true;
 
   var FIELD_MAP = [
     { re: /kar ya[ğg][ıi][şs][ıi]|\bsf\b|snowfall/i, field: "snowfall", unit: "cm" },
@@ -15781,86 +15783,160 @@ body #ew-exact-cbar-box:not(.ew-no-data) #ew-bc-grad {
     { re: /s[ıi]cakl[ıi]k|hissedilen|[çc]iy noktas[ıi]|temperature/i, field: "temperature_2m", unit: "°C" }
   ];
 
-  function extractPickedItem(target) {
-    var panel = document.getElementById("ew-ecmwf-panel");
-    if (!panel || !target || !panel.contains(target)) return null;
-    var node = target;
-    for (var i = 0; i < 6 && node && node !== panel; i++) {
-      var uEl = node.querySelector && node.querySelector(".ew-ep-unit");
-      if (uEl) {
-        var unit = (uEl.textContent || "").trim();
-        var name = "";
-        var walker = node.querySelectorAll("*");
-        for (var j = 0; j < walker.length; j++) {
-          var el = walker[j];
-          if (el !== uEl && !uEl.contains(el) && el.children.length === 0) {
-            var txt = (el.textContent || "").replace(/\s+/g, " ").trim();
-            if (txt && txt !== unit) {
-              name = txt;
+  var lastKey = "";
+  var reqToken = 0;
+
+  function cleanTxt(s) {
+    return (s || "").replace(/\s+/g, " ").trim();
+  }
+
+  function readSelectedFromRightPanel() {
+    var box = document.getElementById("ew-right-info") || document.body;
+    if (!box) return null;
+    var els = box.querySelectorAll("div, span, p, strong, b, label");
+    for (var i = 0; i < els.length; i++) {
+      var el = els[i];
+      if (el.closest && el.closest("#ew-exact-cbar-box")) continue;
+      var t = cleanTxt(el.textContent);
+      if (/^SEÇİLİ DEĞİŞKEN$/i.test(t) && el.parentElement) {
+        var parent = el.parentElement;
+        var children = Array.prototype.slice.call(parent.children);
+        var rawVal = "";
+        for (var j = 0; j < children.length; j++) {
+          if (children[j] !== el) {
+            var ct = cleanTxt(children[j].textContent);
+            if (ct && !/^SEÇİLİ DEĞİŞKEN$/i.test(ct)) {
+              rawVal = ct;
               break;
             }
           }
         }
-        if (name) {
-          for (var k = 0; k < FIELD_MAP.length; k++) {
-            if (FIELD_MAP[k].re.test(name)) {
-              return { name: name, unit: unit || FIELD_MAP[k].unit, field: FIELD_MAP[k].field };
+        if (!rawVal) {
+          var lines = (parent.textContent || "").split(/\r?\n/).map(cleanTxt).filter(Boolean);
+          for (var k = 0; k < lines.length; k++) {
+            if (!/^SEÇİLİ DEĞİŞKEN$/i.test(lines[k])) {
+              rawVal = lines[k];
+              break;
+            }
+          }
+        }
+        if (rawVal) {
+          var unitMatch = rawVal.match(/\(([^)]+)\)|\b(W\/m²|hPa|km\/s|m\/s|°C|°|mm|cm|m|%)\s*$/i);
+          var unit = unitMatch ? cleanTxt(unitMatch[1] || unitMatch[2]) : "";
+          var name = rawVal
+            .replace(/\s*\([^)]+\)\s*$/, "")
+            .replace(/\s*\b(W\/m²|hPa|km\/s|m\/s|°C|°|mm|cm|m|%)\s*$/i, "")
+            .trim() || rawVal;
+
+          for (var m = 0; m < FIELD_MAP.length; m++) {
+            if (FIELD_MAP[m].re.test(name) || FIELD_MAP[m].re.test(rawVal)) {
+              return {
+                name: name,
+                unit: unit || FIELD_MAP[m].unit,
+                field: FIELD_MAP[m].field
+              };
             }
           }
           return { name: name, unit: unit || "°C", field: "temperature_2m" };
         }
       }
-      node = node.parentElement;
     }
     return null;
   }
 
-  document.addEventListener("click", function (ev) {
-    var picked = extractPickedItem(ev.target);
-    if (!picked) return;
+  function getCoords() {
+    var metaEl = document.getElementById("ew-bc-meta");
+    var txt = (metaEl && metaEl.textContent) || document.body.innerText || "";
+    var m = txt.match(/(-?\d+(?:\.\d+)?)\s*°\s*[NSns]\s*,\s*(-?\d+(?:\.\d+)?)\s*°\s*[EWew]/);
+    return {
+      lat: m ? parseFloat(m[1]) : 41.0082,
+      lon: m ? parseFloat(m[2]) : 28.9784
+    };
+  }
 
-    setTimeout(function () {
-      var varEl = document.getElementById("ew-bc-var");
-      if (varEl) {
-        varEl.textContent = picked.name + " · Birim: " + picked.unit;
+  function applyCbarDisplay(item, liveValText) {
+    var varEl = document.getElementById("ew-bc-var");
+    if (varEl) {
+      var want = item.name + " · Birim: " + item.unit;
+      if (varEl.textContent !== want) varEl.textContent = want;
+    }
+    if (liveValText) {
+      var valEl = document.getElementById("ew-bc-val");
+      if (valEl && valEl.textContent !== liveValText) {
+        valEl.textContent = liveValText;
       }
-      var metaEl = document.getElementById("ew-bc-meta");
-      var metaTxt = (metaEl && metaEl.textContent) || "";
-      var m = metaTxt.match(/(-?\d+(?:\.\d+)?)\s*°\s*[NSns]\s*,\s*(-?\d+(?:\.\d+)?)\s*°\s*[EWew]/);
-      if (!m) return;
-      var lat = parseFloat(m[1]);
-      var lon = parseFloat(m[2]);
-      var url = "https://api.open-meteo.com/v1/ecmwf?latitude=" + encodeURIComponent(lat.toFixed(4)) +
-                "&longitude=" + encodeURIComponent(lon.toFixed(4)) +
-                "&hourly=" + encodeURIComponent(picked.field) +
-                "&timezone=auto&past_days=1&forecast_days=2";
-      fetch(url)
-        .then(function (r) { return r.ok ? r.json() : null; })
-        .then(function (data) {
-          var arr = data && data.hourly && data.hourly[picked.field];
-          var times = (data && data.hourly && data.hourly.time) || [];
-          if (!Array.isArray(arr) || !arr.length) return;
-          var nowMs = Date.now();
-          var bestIdx = 0, bestDiff = Infinity;
-          for (var i = 0; i < times.length; i++) {
-            var ms = Date.parse(times[i]);
-            if (!isNaN(ms)) {
-              var d = Math.abs(ms - nowMs);
-              if (d < bestDiff) { bestDiff = d; bestIdx = i; }
-            }
+    }
+    if (typeof window.ctrl === "object" && window.ctrl) {
+      window.ctrl.varName = item.name;
+      window.ctrl.unit = item.unit;
+      if (liveValText) {
+        var numPart = liveValText.replace(/^Anlık:\s*/i, "").replace(new RegExp("\s*" + item.unit.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$"), "").trim();
+        window.ctrl.nowVal = numPart;
+      }
+    }
+  }
+
+  function syncFromRightPanel(forceFetch) {
+    var item = readSelectedFromRightPanel();
+    if (!item) return;
+
+    var coords = getCoords();
+    var key = item.name + "|" + item.unit + "|" + item.field + "|" + coords.lat.toFixed(4) + "," + coords.lon.toFixed(4);
+    var changed = key !== lastKey;
+    if (changed) lastKey = key;
+
+    applyCbarDisplay(item, null);
+
+    if (!changed && !forceFetch) return;
+
+    var token = ++reqToken;
+    var url = "https://api.open-meteo.com/v1/ecmwf?latitude=" + encodeURIComponent(coords.lat.toFixed(4)) +
+              "&longitude=" + encodeURIComponent(coords.lon.toFixed(4)) +
+              "&hourly=" + encodeURIComponent(item.field) +
+              "&timezone=auto&past_days=1&forecast_days=2";
+
+    fetch(url)
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (data) {
+        if (token !== reqToken) return;
+        var arr = data && data.hourly && data.hourly[item.field];
+        var times = (data && data.hourly && data.hourly.time) || [];
+        if (!Array.isArray(arr) || !arr.length) return;
+        var nowMs = Date.now();
+        var bestIdx = 0, bestDiff = Infinity;
+        for (var i = 0; i < times.length; i++) {
+          var ms = Date.parse(times[i]);
+          if (!isNaN(ms)) {
+            var d = Math.abs(ms - nowMs);
+            if (d < bestDiff) { bestDiff = d; bestIdx = i; }
           }
-          var v = Number(arr[bestIdx]);
-          var valEl = document.getElementById("ew-bc-val");
-          if (valEl && isFinite(v)) {
-            valEl.textContent = "Anlık: " + v.toFixed(1) + " " + picked.unit;
-          }
-        })
-        .catch(function () {});
-    }, 120);
+        }
+        var v = Number(arr[bestIdx]);
+        if (!isFinite(v)) return;
+        applyCbarDisplay(item, "Anlık: " + v.toFixed(1) + " " + item.unit);
+      })
+      .catch(function () {});
+  }
+
+  document.addEventListener("click", function () {
+    setTimeout(function () { syncFromRightPanel(false); }, 90);
+    setTimeout(function () { syncFromRightPanel(false); }, 260);
   }, true);
+
+  document.addEventListener("change", function () {
+    setTimeout(function () { syncFromRightPanel(false); }, 90);
+  }, true);
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", function () {
+      setTimeout(function () { syncFromRightPanel(true); }, 300);
+    });
+  } else {
+    setTimeout(function () { syncFromRightPanel(true); }, 300);
+  }
 })();
 </script>
-<!-- EW_DIRECT_PANEL_CBAR_END -->
+<!-- EW_RIGHT_PANEL_CBAR_END -->
 
 </body>
 </html>
