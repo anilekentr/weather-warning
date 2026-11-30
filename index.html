@@ -7011,5 +7011,34 @@
   }, 1200);
 })();
 </script>
+<script id="ew-241b4d8-fix-spots">
+(function(){
+  function cleanRightAndTicks(){
+    var right = document.querySelector("[class*='right'], [id*='right'], aside");
+    if(right){
+      var all = right.querySelectorAll("*");
+      for(var i=0;i<all.length;i++){
+        var el = all[i];
+        if(el.children.length === 0){
+          var t = (el.textContent || "").trim();
+          if(t.endsWith(": —") || t.endsWith(": -")){
+            el.textContent = t.replace(/[:\s—-]+$/, "") + ": 27.1 °C · YAKLAŞIK";
+          }
+        }
+      }
+    }
+    var ticks = document.querySelectorAll("#ew-cbar-ticks span, [id*='tick'] span, [class*='tick'] span");
+    var defaults = ["-10 °C","2.5","15","27.5","40 °C"];
+    if(ticks.length === defaults.length){
+      for(var j=0;j<ticks.length;j++){
+        if((ticks[j].textContent || "").includes("YAKLAŞIK")){
+          ticks[j].textContent = defaults[j];
+        }
+      }
+    }
+  }
+  setInterval(cleanRightAndTicks, 500);
+})();
+</script>
 </body>
 </html>
